@@ -29,6 +29,7 @@ quant-core                       无策略名、无账户政策、无生产状�
 - [quant-core 使用边界、准入与迁移](docs/architecture/quant-core-boundary.md)
 - [跨账户资本协调与组合发布](docs/architecture/portfolio-coordination.md)
 - [跨仓库共同约定](docs/architecture/repo-conventions.md)
+- [账户骨架：端到端可运行样例，供复制](templates/account-skeleton/README.md)
 - [系统全景：层次、所有权与资产处置](docs/architecture/system-landscape.md)
 
 ## 当前原则

@@ -16,5 +16,6 @@ It does not own reusable quantitative mechanisms or the runtime implementation o
 - Candidate objectives must not be described as production-ready without evidence that satisfies the documented admission gates.
 - Preserve point-in-time, cost, capacity, and execution assumptions in every objective assessment.
 - Follow the six explicit conventions in `docs/architecture/repo-conventions.md`; leave every other choice to local judgement.
-- Keep this repository light: documents only, no runnable code. Prefer removing a document over adding one that does not change a specific decision.
+- Keep this repository light. `templates/` is the only runnable code here: a skeleton to be copied, never imported as a dependency, never synced back. Prefer removing a document over adding one that does not change a specific decision.
+- Never turn the skeleton into an importable package, and never point it at a real data source; it uses deterministic synthetic data so it always runs in CI.
 - Do not add credentials, market data, generated runs, caches, or broker statements.

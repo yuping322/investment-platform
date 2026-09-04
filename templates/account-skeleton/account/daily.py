@@ -1,0 +1,73 @@
+"""每日流程：把各层串成一天。
+
+fail-closed：任何一步不满足前置条件就不交易，而不是"尽量做一点"。
+静默降级比停下来危险得多——它会产生看起来正常的错误结果。
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date, datetime
+from decimal import Decimal
+
+from account.config import AccountConfig
+from account.data import Bar, close_panel, latest_bars, visible_bars
+from account.execute import plan_fills
+from account.ledger import Ledger, apply_fill, check_conservation
+from account.signal import momentum_scores
+from account.target import top_n_equal_weight
+
+
+@dataclass(frozen=True)
+class DayResult:
+    trade_date: date
+    ledger: Ledger
+    blocked_reason: str | None
+    n_fills: int
+
+
+def run_one_day(
+    ledger: Ledger,
+    all_bars: list[Bar],
+    *,
+    trade_date: date,
+    decision_at: datetime,
+    sessions: list[date],
+    config: AccountConfig,
+) -> DayResult:
+    # 约定 2：先截断到决策时点可见的数据，后续一切从 visible 出发
+    visible = visible_bars(all_bars, decision_at)
+    if not visible:
+        return DayResult(trade_date, ledger, "无可见数据", 0)
+
+    panel = close_panel(visible)
+    scores = momentum_scores(panel, lookback_sessions=config.lookback_sessions)
+    if not scores:
+        return DayResult(trade_date, ledger, "样本不足", 0)
+
+    targets = top_n_equal_weight(scores, top_n=config.top_n)
+
+    # 成交用当日 bar，但它不参与信号计算——信号只用 decision_at 之前的数据
+    today = {b.symbol: b for b in all_bars if b.trade_date == trade_date}
+    if not today:
+        return DayResult(trade_date, ledger, "当日无行情", 0)
+
+    fills = plan_fills(
+        ledger,
+        targets,
+        today,
+        trade_date=trade_date,
+        sessions=sessions,
+        costs=config.costs,
+        rules=config.rules,
+    )
+    for fill in fills:
+        ledger = apply_fill(ledger, fill, cash_precision=config.rules.cash_precision)
+
+    check_conservation(ledger, cash_precision=config.rules.cash_precision)
+    return DayResult(trade_date, ledger, None, len(fills))
+
+
+def latest_prices(all_bars: list[Bar], *, upto: date) -> dict[str, Decimal]:
+    bars = latest_bars([b for b in all_bars if b.trade_date <= upto])
+    return {symbol: Decimal(str(bar.close)) for symbol, bar in bars.items()}

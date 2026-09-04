@@ -1,0 +1,13 @@
+# 骨架刻意零依赖：只用标准库，保证任何时候都能跑起来。
+# 复制后按需要加 pandas / pyarrow / 数据源 SDK。
+
+[project]
+name = "account-skeleton"
+version = "0.0.0"
+description = "端到端最小业务账户骨架，供复制"
+requires-python = ">=3.11"
+dependencies = []
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
