@@ -9,3 +9,4 @@ dist/
 build/
 var/
 artifacts/
+*.egg-info/
