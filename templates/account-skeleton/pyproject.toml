@@ -1,0 +1,19 @@
+# 骨架依赖 quant-core（进而依赖 numpy/pandas）做确定型计算，其余保持最小。
+# 不依赖任何数据源 SDK、经纪商 SDK 或凭证 —— 那些请在复制后按需加。
+
+[project]
+name = "account-skeleton"
+version = "0.0.0"
+description = "端到端最小业务账户骨架，供复制"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=1.26",
+    "pandas>=2.1",
+    # 生产仓库应锁定到具体 tag/commit，而不是浮动 main：
+    # "quant-core @ git+https://github.com/yuping322/quant-core.git@<tag>"
+    "quant-core @ git+https://github.com/yuping322/quant-core.git",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"

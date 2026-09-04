@@ -13,3 +13,17 @@ jobs:
         with:
           python-version: "3.11"
       - run: python scripts/check_docs.py
+
+  skeleton:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: templates/account-skeleton
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install .
+      - run: python -m unittest discover -s tests -p 'test_*.py' -v
+      - run: python run_backtest.py
