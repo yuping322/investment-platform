@@ -25,6 +25,7 @@ quant-core                       无策略名、无账户政策、无生产状�
 - [十二类目标的当前证据复核](docs/assessments/profit-objectives-review.md)
 - [三类账户精简框架设计](docs/architecture/trading-account-framework-design.md)
 - [quant-core 使用边界与必要性](docs/architecture/quant-core-boundary.md)
+- [与 quant-core 的联合设计复核](docs/assessments/cross-repo-design-review.md)
 
 ## 当前原则
 
