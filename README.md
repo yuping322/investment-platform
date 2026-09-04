@@ -26,6 +26,7 @@ quant-core                       无策略名、无账户政策、无生产状�
 - [三类账户精简框架设计](docs/architecture/trading-account-framework-design.md)
 - [quant-core 使用边界、准入与迁移](docs/architecture/quant-core-boundary.md)
 - [跨账户资本协调与组合发布](docs/architecture/portfolio-coordination.md)
+- [系统全景：层次、所有权与资产处置](docs/architecture/system-landscape.md)
 
 ## 当前原则
 
