@@ -7,12 +7,20 @@
     target      想持有什么（不管能不能买到）
     execute     能不能成交、成交多少、花多少（本文件）
     ledger      成交之后账户变成什么样
+
+滑点/冲击成本调用 quant_core.execution.cost（ADV 分档查表用
+`tiered_slippage`，冲击成本用 `almgren_chriss_impact`）——两个都是确定型
+公式，账户只提供"用哪张表""这只标的 ADV/波动率是多少"，不重新实现公式
+本身。见 account/liquidity.py、account/config.py::Costs 的说明。
 """
 
 from __future__ import annotations
 
 from datetime import date
 from decimal import Decimal
+
+import numpy as np
+from quant_core.execution.cost import almgren_chriss_impact, tiered_slippage
 
 from account.config import Costs, Rules
 from account.data import Bar
@@ -34,11 +42,45 @@ def round_to_lot(quantity: int, *, lot_size: int) -> int:
     return (abs(quantity) // lot_size) * lot_size * (1 if quantity >= 0 else -1)
 
 
-def fee_for(gross: Decimal, side: str, costs: Costs) -> Decimal:
-    """成本 = 佣金 + 滑点(+ 卖出印花税)。费率来自 config，不写死在这里。"""
-    rate = costs.commission + costs.slippage
+def fee_for(
+    gross: Decimal,
+    side: str,
+    costs: Costs,
+    *,
+    adv_percentile: float | None,
+    adv_absolute: float | None,
+    daily_volatility: float | None,
+) -> Decimal:
+    """成本 = 佣金 + ADV 分档滑点 + Almgren-Chriss 冲击成本 (+ 卖出印花税)。
+
+    分档表、冲击系数来自 config；分档查表和冲击公式本身来自
+    quant_core.execution.cost，账户不重新实现这两个公式（见模块说明）。
+
+    adv_percentile 缺失（该标的历史不足一个 ADV 窗口）时按 0.0 传给
+    `tiered_slippage`——0.0 落不进任何分档阈值，天然退到
+    `adv_tier_default_bps`（最保守、滑点最高那一档），这是刻意选择：
+    流动性未知时按最贵算，不是按 0 处理（0 会低估成本，方向反了）。
+    adv_absolute/daily_volatility 缺失时冲击成本项为 0——没有 ADV 绝对值
+    就没法算参与率，宁可少算一项成本，也不要拿缺失数据硬凑一个数字。
+    """
+    rate = costs.commission
     if side == "sell":
         rate += costs.stamp_tax_on_sell
+
+    percentile = adv_percentile if adv_percentile is not None else 0.0
+    slippage_bps = float(
+        tiered_slippage(
+            np.array([percentile]), tiers=costs.adv_tiers, default_bps=costs.adv_tier_default_bps
+        )[0]
+    )
+    rate += Decimal(str(slippage_bps)) / Decimal(10000)
+
+    if adv_absolute is not None and adv_absolute > 0 and daily_volatility is not None:
+        impact_bps = almgren_chriss_impact(
+            trade_value=float(gross), adv_20d=adv_absolute, daily_volatility=daily_volatility
+        )
+        rate += Decimal(str(impact_bps)) / Decimal(10000)
+
     return gross * rate
 
 
@@ -51,6 +93,9 @@ def plan_fills(
     sessions: list[date],
     costs: Costs,
     rules: Rules,
+    adv_absolute: dict[str, float],
+    adv_percentile: dict[str, float],
+    daily_volatility: dict[str, float],
 ) -> list[Fill]:
     """先卖后买，卖出释放的现金可用于买入。跳过不可成交的标的。"""
     equity = ledger.equity({s: Decimal(str(b.close)) for s, b in bars.items()})
@@ -79,7 +124,14 @@ def plan_fills(
         if qty <= 0:
             continue
         gross = price * qty
-        fee = fee_for(gross, "sell", costs)
+        fee = fee_for(
+            gross,
+            "sell",
+            costs,
+            adv_percentile=adv_percentile.get(symbol),
+            adv_absolute=adv_absolute.get(symbol),
+            daily_volatility=daily_volatility.get(symbol),
+        )
         cash += gross - fee
         fills.append(Fill(symbol, "sell", qty, price, fee, trade_date))
 
@@ -95,13 +147,40 @@ def plan_fills(
         shortfall = target_qty - ledger.quantity(symbol)
         if shortfall <= 0:
             continue
-        rate = Decimal("1") + costs.commission + costs.slippage
+
+        # 可承受费率按 shortfall（本次最多可能买的数量）这个上界估算冲击
+        # 成本——冲击成本随成交金额单调不减，用上界估算得到的费率不会低
+        # 于用实际成交量算出的费率，所以按它倒推的 affordable 只会偏保
+        # 守，不会让现金算穿。
+        percentile = adv_percentile.get(symbol, 0.0)
+        slippage_bps = float(
+            tiered_slippage(
+                np.array([percentile]), tiers=costs.adv_tiers, default_bps=costs.adv_tier_default_bps
+            )[0]
+        )
+        rate = Decimal(1) + costs.commission + Decimal(str(slippage_bps)) / Decimal(10000)
+        adv_abs = adv_absolute.get(symbol)
+        vol = daily_volatility.get(symbol)
+        if adv_abs is not None and adv_abs > 0 and vol is not None:
+            worst_case_notional = float(price * shortfall)
+            impact_bps = almgren_chriss_impact(
+                trade_value=worst_case_notional, adv_20d=adv_abs, daily_volatility=vol
+            )
+            rate += Decimal(str(impact_bps)) / Decimal(10000)
+
         affordable = round_to_lot(int(cash / (price * rate)), lot_size=rules.lot_size)
         qty = min(shortfall, affordable)
         if qty <= 0:
             continue
         gross = price * qty
-        fee = fee_for(gross, "buy", costs)
+        fee = fee_for(
+            gross,
+            "buy",
+            costs,
+            adv_percentile=adv_percentile.get(symbol),
+            adv_absolute=adv_absolute.get(symbol),
+            daily_volatility=daily_volatility.get(symbol),
+        )
         cash -= gross + fee
         fills.append(Fill(symbol, "buy", qty, price, fee, trade_date))
 

@@ -53,8 +53,8 @@ class Ledger:
             cash=initial_cash,
             lots={},
             fills=(),
-            realized_pnl=Decimal("0"),
-            total_fees=Decimal("0"),
+            realized_pnl=Decimal(0),
+            total_fees=Decimal(0),
             initial_cash=initial_cash,
         )
 
@@ -76,7 +76,7 @@ class Ledger:
         )
 
     def market_value(self, prices: dict[str, Decimal]) -> Decimal:
-        total = Decimal("0")
+        total = Decimal(0)
         for symbol, lots in self.lots.items():
             if symbol in prices:
                 total += prices[symbol] * sum(lot.quantity for lot in lots)
@@ -102,7 +102,7 @@ def apply_fill(ledger: Ledger, fill: Fill, *, cash_precision: Decimal) -> Ledger
         cash = ledger.cash + gross - fee
         remaining = fill.quantity
         kept: list[Lot] = []
-        cost = Decimal("0")
+        cost = Decimal(0)
         for lot in lots.get(fill.symbol, ()):  # 先进先出
             if remaining <= 0:
                 kept.append(lot)

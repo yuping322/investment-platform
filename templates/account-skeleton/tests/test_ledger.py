@@ -10,8 +10,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from account.config import DEFAULT  # noqa: E402
-from account.ledger import Fill, Ledger, apply_fill, check_conservation  # noqa: E402
+from account.config import DEFAULT
+from account.ledger import Fill, Ledger, apply_fill, check_conservation
 
 CENT = DEFAULT.rules.cash_precision
 SESSIONS = [date(2026, 3, d) for d in (2, 3, 4, 5, 6)]
@@ -72,7 +72,7 @@ class TestLedger(unittest.TestCase):
         try:
             apply_fill(
                 ledger,
-                Fill("600000.SH", "sell", 2000, Decimal("10.00"), Decimal("0"), SESSIONS[2]),
+                Fill("600000.SH", "sell", 2000, Decimal("10.00"), Decimal(0), SESSIONS[2]),
                 cash_precision=CENT,
             )
         except ValueError:

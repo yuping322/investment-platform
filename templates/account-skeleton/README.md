@@ -4,35 +4,44 @@
 
 ```bash
 pip install -e .                                          # 装 numpy/pandas/quant-core
-python3 run_backtest.py                                  # 跑完整回测
+python3 run_backtest.py                                  # 按 walk-forward 分折跑回测
 python3 -m unittest discover -s tests -p 'test_*.py'     # 跑测试
 ```
 
 不需要凭证、不需要网络、不需要数据源账号。依赖只有 numpy、pandas 和
 [quant-core](https://github.com/yuping322/quant-core)——没有它们，
-`signal.py` 里调用的 `quant_core.indicators.trend.momentum` 和
-`quant_core.factors.cross_section.cross_rank` 无从谈起。
+`signal.py` 里调用的 `quant_core.indicators.trend.momentum`、
+`quant_core.factors.cross_section.cross_rank`，`execute.py` 里调用的
+`quant_core.execution.cost.tiered_slippage` / `almgren_chriss_impact`，
+`run_backtest.py` 里调用的
+`quant_core.evaluation.splitting.walk_forward_split`，都无从谈起。
 
 ## 1. 它是什么
 
 一份**形状**参考：目录怎么分、数据怎么流、账本长什么样、报告输出什么字段、
-每天怎么串起来。九个文件、约 500 行，一小时能读完。
+每天怎么串起来。十个文件、约 1000 行，一到两小时能读完。
 
 ```text
 account/
-├── config.py    成本与制度参数（所有会变的数值集中在这里）
+├── config.py    成本与制度参数（所有会变的数值集中在这里）——含 ADV 分档表、
+│                walk-forward 分段参数
 ├── data.py      取数 + PIT 存储 + known_at 截断
 ├── signal.py    信号（玩具，复制后整个替换）——动量计算调用
 │                quant_core.indicators，截面排名调用 quant_core.factors
 ├── target.py    目标权重（想持有什么）
-├── execute.py   可成交性 + 成本 + 成交（能不能买到、花多少）
+├── liquidity.py ADV（分位+绝对值）与波动率——喂给 execute.py 的成本模型，
+│                截面分位排名调用 quant_core.factors.cross_section.cross_rank
+├── execute.py   可成交性 + 成本 + 成交（能不能买到、花多少）——滑点/冲击
+│                成本调用 quant_core.execution.cost
 ├── ledger.py    账本（Decimal、不可变、守恒检查）——不调用 quant-core，
 │                账本是语义型，见仓库约定第 2 节
 ├── report.py    AccountReport（交给平台的唯一接口）
 └── daily.py     每日流程 + fail-closed
-run_backtest.py  串起来跑一遍；绩效统计（年化/Sharpe/回撤/Calmar）
-                 调用 quant_core.evaluation
-tests/           守恒测试 + 未来函数测试 + quant-core 调用测试
+run_backtest.py  按 purged walk-forward 分折跑，逐折报 OOS 表现；分段调用
+                 quant_core.evaluation.splitting，绩效统计（年化/Sharpe/
+                 回撤/Calmar）调用 quant_core.evaluation
+tests/           守恒测试 + 未来函数测试 + 两个 quant-core 调用测试
+                 （signal 一个、execute+分段一个）
 ```
 
 ## 2. 它不是什么
@@ -45,44 +54,68 @@ tests/           守恒测试 + 未来函数测试 + quant-core 调用测试
 - **不接真实数据源。** 用确定性合成数据。样例一旦依赖真实数据源就会腐烂
   （token 过期、字段改名、接口下线），而样例的价值在形状不在内容。
 - **不重新实现 quant-core 已有的确定型计算。** 时序动量、截面排名、
-  年化收益、Sharpe、最大回撤、Calmar 全部来自 `quant_core`。骨架自己
-  只写业务判断（样本够不够格、选前几名、什么算封板）。
+  年化收益、Sharpe、最大回撤、Calmar、ADV 分档滑点查表、Almgren-Chriss
+  冲击成本公式、walk-forward 分段边界，全部来自 `quant_core`。骨架自己
+  只写业务判断（样本够不够格、选前几名、什么算封板、ADV 分档表长什么样、
+  分几折）。
 
 ## 3. 跑一遍会看到什么
 
 ```text
-sessions          129  (blocked 21)
-fills             320
-fees              20463.36
-realized pnl      32875.41
-NAV               1048420.64  (+4.84%)
-annualized return +9.76%  (geometric)
-sharpe            0.52  (geometric)
-max drawdown      -13.15%
-calmar            0.74
+walk-forward: 3 折，n_windows=3（区间不够长的折已跳过）
+
+fold 0  test=2026-02-10..2026-03-02 (15 sessions, blocked 0)
+  NAV 957790.07 (-4.22%)  fills 41  fees 5919.93
+  annualized return -49.42%  sharpe -2.33  max_dd -6.91%  calmar -7.16
+
+fold 1  test=2026-04-10..2026-04-30 (15 sessions, blocked 0)
+  NAV 1077041.36 (+7.70%)  fills 44  fees 7096.64
+  annualized return +305.77%  sharpe 13.85  max_dd -1.34%  calmar 228.97
+
+fold 2  test=2026-06-10..2026-06-30 (15 sessions, blocked 0)
+  NAV 989024.10 (-1.10%)  fills 47  fees 28546.90
+  annualized return -8.56%  sharpe -0.50  max_dd -4.66%  calmar -1.84
+
+跨折稳定性：sharpe 均值 3.67 标准差 8.86  年化收益均值 +82.59% 标准差 194.35%
 ```
 
-**这个结果本身就是骨架要教的第一件事**：换一版选股规则（原始动量排序改成
-截面排名 + 中位数以上），结果从亏损变盈利，费用占比、回撤、Sharpe
-全部随之变化。这正是回测最容易骗人的地方——同一份数据、同一个大方向的
-信号，选股细节一变，绩效指标可以整体翻转。年化收益、Sharpe、最大回撤、
-Calmar 这四个数字全部来自 `quant_core.evaluation`，不是骨架自己算的。
+**这三折的数字差得离谱，这本身就是骨架现在要教的第一件事。** 同一套
+20 日动量规则，换一个 15 个交易日的样本外窗口，年化收益从 -49% 摆到
++306%——不是策略在不同月份真的表现天差地别，是**15 个交易日的窗口本身
+噪声就大到年化之后没有意义**。这正是 purged walk-forward 存在的理由：
+一次跑完全程只会给你一个数字，掩盖掉这种窗口到窗口的不稳定；分折之后，
+"跨折 Sharpe 标准差"这个数字本身就是风险信号——标准差越大，说明这个策略
+的样本外表现越不可信，不管全期报告写的年化数字有多好看。折的边界
+（train/test 怎么切）调用 `quant_core.evaluation.splitting.
+walk_forward_split`，不是骨架自己算的；年化收益、Sharpe、最大回撤、
+Calmar 这四个数字调用 `quant_core.evaluation`，也不是骨架自己算的。
 
-`blocked 21` 是 fail-closed 生效的次数——样本不足或当日无行情时不交易，
-而不是"尽量做一点"。静默降级比停下来危险得多：它产生看起来正常的错误结果。
+费用比旧版本（固定 5bp 滑点）明显更高——现在滑点按 ADV 截面分位分档
+（`quant_core.execution.cost.tiered_slippage`），5 个合成标的的分位天然
+粗糙（只有 0.2/0.4/0.6/0.8/1.0 五档），大多数标的落不进最低档，滑点
+比旧的固定 5bp 高出一大截。换一个真实市场、几千个标的的分位会平滑得多；
+这里刻意保留粗糙分档下的真实数字，而不是调整合成数据让它好看——样例的
+价值在于诚实展示模型换了之后会发生什么，不在于报告数字好不好看。
+
+`blocked 0` 是 fail-closed 生效的次数——样本不足或当日无行情时不交易，
+而不是"尽量做一点"。静默降级比停下来危险得多：它产生看起来正常的错误
+结果。（这一版三折都恰好没有触发，不代表这条路径没用——把
+`config.walk_forward` 的窗口调短或把 `lookback_sessions` 调大，会重新
+触发它。）
 
 ## 4. 复制后按顺序改这些
 
 | 顺序 | 文件 | 改什么 |
 |---|---|---|
-| 1 | `account/config.py` | `account_id`、初始资金、真实费率、涨跌幅与结算规则 |
+| 1 | `account/config.py` | `account_id`、初始资金、真实费率、涨跌幅与结算规则、ADV 分档表、walk-forward 折数/窗口 |
 | 2 | `account/data.py` | 换成真实数据源；**`known_at` 填数据实际到达时间**，不是回填时间 |
 | 3 | `account/signal.py` | **整个替换**成该账户的收益机制 |
 | 4 | `account/target.py` | 目标构建规则（仓位上限、行业约束、现金防守） |
-| 5 | `account/execute.py` | 补该市场的判据（ST、退市、新股、融券可得性） |
-| 6 | `account/report.py` | 补 `exposures`、`capacity_cny`、`stress_loss_cny` |
-| 7 | `tests/` | **保留这三个测试**（守恒、未来函数、quant-core 调用），按新数据源调整夹具 |
-| 8 | 新建 `docs/charter.md` | 冻结目标章程，见[共同框架](../../docs/profit_objectives/00_common_framework.md)第 2 节 |
+| 5 | `account/liquidity.py` | 一般不用大改；ADV/波动率窗口在 config 里调，公式本身来自 quant-core |
+| 6 | `account/execute.py` | 补该市场的判据（ST、退市、新股、融券可得性） |
+| 7 | `account/report.py` | 补 `exposures`、`capacity_cny`、`stress_loss_cny` |
+| 8 | `tests/` | **保留这四个测试**（守恒、未来函数、两个 quant-core 调用测试），按新数据源调整夹具 |
+| 9 | 新建 `docs/charter.md` | 冻结目标章程，见[共同框架](../../docs/profit_objectives/00_common_framework.md)第 2 节 |
 
 `ledger.py` 一般**不用改**——现金勾稽和 T+N 跟策略无关。要改的话，
 先想清楚为什么这个账户的账和别人不一样。
@@ -97,7 +130,7 @@ Calmar 这四个数字全部来自 `quant_core.evaluation`，不是骨架自己�
 | 2 只读 `known_at <= decision_at` | `data.py:visible_bars`，测试 `test_visible_bars_excludes_same_day_close` |
 | 3 钱用 `Decimal` 并量化 | `ledger.py:quantize`，全部金额字段 |
 | 4 账本独立 | `ledger.py:Ledger` 不含其他账户，`report.py` 是唯一对外接口 |
-| 5 成本假设集中 | `config.py:Costs`，`execute.py` 只读不写死 |
+| 5 成本假设集中 | `config.py:Costs`（含 ADV 分档表），`execute.py`/`liquidity.py` 只读不写死 |
 | 6 复制时标注来源 | 见下一节 |
 
 `visible_bars` 是整个骨架最重要的一个函数。**所有下游计算都必须从它取数据**，

@@ -100,6 +100,20 @@ def close_panel(bars: list[Bar]) -> dict[str, list[tuple[date, float]]]:
     return panel
 
 
+def amount_panel(bars: list[Bar]) -> dict[str, list[tuple[date, float]]]:
+    """按标的整理成有序成交额（close * volume）序列。
+
+    给 account/liquidity.py 算 ADV（近 N 日平均成交额）用——流动性判断
+    看的是成交额而不是成交量，不同价位的股票才有可比性。
+    """
+    panel: dict[str, list[tuple[date, float]]] = {}
+    for bar in bars:
+        panel.setdefault(bar.symbol, []).append((bar.trade_date, bar.close * bar.volume))
+    for series in panel.values():
+        series.sort()
+    return panel
+
+
 def latest_bars(bars: list[Bar]) -> dict[str, Bar]:
     """每个标的最后一根可见 bar。"""
     out: dict[str, Bar] = {}

@@ -11,9 +11,10 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from account.config import AccountConfig
-from account.data import Bar, close_panel, latest_bars, visible_bars
+from account.data import Bar, amount_panel, close_panel, latest_bars, visible_bars
 from account.execute import plan_fills
 from account.ledger import Ledger, apply_fill, check_conservation
+from account.liquidity import compute_liquidity_inputs
 from account.signal import cross_sectional_rank_scores, momentum_scores
 from account.target import top_n_equal_weight
 
@@ -55,6 +56,17 @@ def run_one_day(
     if not today:
         return DayResult(trade_date, ledger, "当日无行情", 0)
 
+    # 流动性输入（ADV 分位、ADV 绝对值、波动率）同样只用 visible 算出来——
+    # 跟信号一样，成本模型也不能偷看决策时点之后才发布的数据。
+    amounts = amount_panel(visible)
+    adv_absolute, adv_percentile, daily_volatility = compute_liquidity_inputs(
+        panel,
+        amounts,
+        list(panel.keys()),
+        adv_window=config.costs.adv_window,
+        vol_window=config.costs.vol_window,
+    )
+
     fills = plan_fills(
         ledger,
         targets,
@@ -63,6 +75,9 @@ def run_one_day(
         sessions=sessions,
         costs=config.costs,
         rules=config.rules,
+        adv_absolute=adv_absolute,
+        adv_percentile=adv_percentile,
+        daily_volatility=daily_volatility,
     )
     for fill in fills:
         ledger = apply_fill(ledger, fill, cash_precision=config.rules.cash_precision)

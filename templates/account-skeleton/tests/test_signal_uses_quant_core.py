@@ -10,9 +10,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from account.data import CST, generate_bars, sessions_between, close_panel, visible_bars  # noqa: E402
-from account.signal import cross_sectional_rank_scores, momentum_scores  # noqa: E402
-from account.target import top_n_equal_weight  # noqa: E402
+from account.data import (
+    CST,
+    close_panel,
+    generate_bars,
+    sessions_between,
+    visible_bars,
+)
+from account.signal import cross_sectional_rank_scores, momentum_scores
+from account.target import top_n_equal_weight
 
 SESSIONS = sessions_between(date(2026, 1, 1), date(2026, 6, 30))
 BARS = generate_bars(["A", "B", "C", "D", "E"], SESSIONS)

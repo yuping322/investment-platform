@@ -12,7 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from account.data import CST, generate_bars, sessions_between, visible_bars  # noqa: E402
+from account.data import CST, generate_bars, sessions_between, visible_bars
 
 SESSIONS = sessions_between(date(2026, 1, 1), date(2026, 3, 31))
 BARS = generate_bars(["A", "B", "C"], SESSIONS)
