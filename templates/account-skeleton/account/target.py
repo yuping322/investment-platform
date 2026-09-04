@@ -7,12 +7,23 @@
 from __future__ import annotations
 
 
-def top_n_equal_weight(scores: dict[str, float], *, top_n: int) -> dict[str, float]:
-    """取分数最高的 N 个等权。并列时按标的代码排序，保证确定性。"""
+def top_n_equal_weight(
+    scores: dict[str, float], *, top_n: int, min_score: float = 0.0
+) -> dict[str, float]:
+    """取分数最高的 N 个等权，且分数必须高于 min_score。
+
+    并列时按标的代码排序，保证确定性。
+
+    min_score 的含义取决于调用方传入的分数口径：原始动量分数下，
+    0.0 表示"至少要是正动量"；截面百分位排名下（quant_core.factors.
+    cross_rank 的输出，落在 (0,1]），0.5 表示"至少要排在中位数以上"。
+    target 层不解释分数的来源，只按调用方声明的阈值过滤——这是刻意的：
+    只有调用方（daily.py）知道自己传进来的是原始分数还是排名。
+    """
     if top_n <= 0 or not scores:
         return {}
     ranked = sorted(scores.items(), key=lambda kv: (-kv[1], kv[0]))
-    picked = [symbol for symbol, score in ranked[:top_n] if score > 0]
+    picked = [symbol for symbol, score in ranked[:top_n] if score > min_score]
     if not picked:
         return {}
     weight = 1.0 / len(picked)

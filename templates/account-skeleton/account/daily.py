@@ -14,7 +14,7 @@ from account.config import AccountConfig
 from account.data import Bar, close_panel, latest_bars, visible_bars
 from account.execute import plan_fills
 from account.ledger import Ledger, apply_fill, check_conservation
-from account.signal import momentum_scores
+from account.signal import cross_sectional_rank_scores, momentum_scores
 from account.target import top_n_equal_weight
 
 
@@ -45,7 +45,10 @@ def run_one_day(
     if not scores:
         return DayResult(trade_date, ledger, "样本不足", 0)
 
-    targets = top_n_equal_weight(scores, top_n=config.top_n)
+    ranked = cross_sectional_rank_scores(scores)
+    # 0.5 = 截面中位数以上，是 config.top_n 之外唯一的选股参数，
+    # 写在这里而不是藏进 target.py 的默认值——见 target.py 的说明。
+    targets = top_n_equal_weight(ranked, top_n=config.top_n, min_score=0.5)
 
     # 成交用当日 bar，但它不参与信号计算——信号只用 decision_at 之前的数据
     today = {b.symbol: b for b in all_bars if b.trade_date == trade_date}
