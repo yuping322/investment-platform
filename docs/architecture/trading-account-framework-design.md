@@ -1,8 +1,8 @@
 # 三类独立交易账户项目：精简框架层完整设计
 
-> 状态：Draft v1.0
+> 状态：Accepted v1.1
 >
-> 日期：2026-09-03
+> 日期：2026-09-04
 >
 > 适用项目：ETF 趋势与防守、低换手均值回归、盈利公告信息扩散
 
@@ -44,11 +44,13 @@
 推荐的兼容方式是：
 
 1. 在本文中冻结公共语义；
-2. `quant-core` 尚未实现的契约由业务项目本地实现；
+2. 业务契约始终由业务项目拥有；`quant-core` 尚未实现的公共计算也先在业务项目本地实现；
 3. 跨项目只交换带版本号的 Parquet/JSON 产物；
 4. 两个项目稳定使用同一种实现后，才将其抽入 `quant-core`；
 5. 不抽取策略、数据商适配器、资产特有执行政策或业务风险规则；
 6. 共享核心不可读取账户状态、生产配置或具体策略身份。
+
+迁移细则以 [quant-core 使用边界、准入与迁移](quant-core-boundary.md) 为准。
 
 ### 2.3 完整不等于复杂
 
@@ -78,6 +80,14 @@
 - 分布式计算；
 - 通用风险模型；
 - 复杂图表和报告服务。
+
+### 2.4 第一版资产范围
+
+本框架 v1.1 只覆盖 CNY 现金股票与 ETF 账户，不声称支持期货、期权、融资融券、跨币种或
+多腿交易。目标 02、05、11、12 以及使用期货载体的目标 09，必须先完成独立的合约乘数、
+保证金、逐日盯市、做空/借券、换月、多腿、FX 现金和对账模型，再申请扩展框架主版本。
+
+上述模型完成前，这些目标最多停留在数据可行性或最小证伪阶段，不得进入 paper/daily。
 
 ## 3. 设计原则
 
@@ -114,12 +124,17 @@
 每条关键记录至少区分：
 
 - `event_at`：市场或业务事件发生时间；
-- `known_at`：系统最早可以知道的时间；
+- `published_at`：外部来源首次公开该版本的时间；
+- `known_at`：该版本最早可被策略合法使用的时间；
 - `decision_at`：策略正式决策时间；
 - `effective_from`：目标或订单最早可以生效的时间；
 - `ingested_at`：数据进入本地系统的时间。
 
 `trade_date` 不能替代上述时间戳。
+
+字段含义以 [共同研究框架 §5.1](../profit_objectives/00_common_framework.md#51-点时可得性) 为权威。
+`known_cutoff` 是一次运行的参数而不是记录属性；可见记录必须满足
+`known_at <= known_cutoff <= decision_at < effective_from`。
 
 ### 3.5 Fail closed
 
@@ -274,6 +289,14 @@ flowchart TD
 
 以下接口表达公共语义。每个项目可以删去不用的字段，但不得改变保留字段的含义。
 
+本版契约只覆盖 CNY 现金股票与 ETF 账户。证券标识使用
+`VENUE:LOCAL_SYMBOL:INSTRUMENT_TYPE` 形式的稳定 `instrument_id`；供应商代码只在 adapter 中
+出现。权威金额使用 `Decimal` 并按人民币分量化，权重、分数和统计量可以使用 `float`。
+
+```python
+from decimal import Decimal
+```
+
 ### 7.1 RunContext
 
 ```python
@@ -295,6 +318,7 @@ class RunContext:
 
 ```text
 known_cutoff <= decision_at < effective_from
+每条被读取的记录满足 known_at <= known_cutoff
 ```
 
 ### 7.2 DatasetRef 与 DataSnapshot
@@ -331,11 +355,11 @@ class DataSnapshot:
 class SignalRecord:
     signal_id: str
     signal_date: date
-    security_code: str
+    instrument_id: str
     score_raw: float
     score: float
     rank_pct: float
-    side: Literal["long", "short"]
+    desired_position: Literal["long", "flat"]
     recommended_holding_days: int
     known_at: datetime
     decision_at: datetime
@@ -370,7 +394,7 @@ next_vwap
 ```python
 @dataclass(frozen=True)
 class TargetPosition:
-    security_code: str
+    instrument_id: str
     target_weight: float
     signal_id: str
     cohort_id: str | None
@@ -394,7 +418,7 @@ class TargetSnapshot:
 ```text
 所有 target_weight >= 0
 sum(target_weight) + cash_target_weight == 1
-同一 security_code 不重复
+同一 instrument_id 不重复
 相同输入产生相同 target_hash
 ```
 
@@ -407,11 +431,11 @@ class OrderIntent:
     client_order_id: str
     target_id: str
     planned_trade_date: date
-    security_code: str
+    instrument_id: str
     side: Literal["buy", "sell"]
     requested_shares: int
-    requested_notional_cny: float
-    reference_price_cny: float
+    requested_notional_cny: Decimal
+    reference_price_cny: Decimal
     previous_weight: float
     target_weight: float
     reason_code: str
@@ -435,15 +459,15 @@ class OrderBatch:
 class Fill:
     fill_id: str
     client_order_id: str
-    security_code: str
+    instrument_id: str
     side: Literal["buy", "sell"]
     trade_at: datetime
     filled_shares: int
-    fill_price_cny: float
-    commission_cny: float
-    tax_cny: float
-    slippage_cny: float
-    impact_cny: float
+    fill_price_cny: Decimal
+    commission_cny: Decimal
+    tax_cny: Decimal
+    slippage_cny: Decimal
+    impact_cny: Decimal
     status: Literal["FILLED", "PARTIAL", "REJECTED"]
     reject_reason: str | None
     source: Literal["simulator", "broker", "manual"]
@@ -464,10 +488,10 @@ class FillBatch:
 @dataclass(frozen=True)
 class PositionLot:
     lot_id: str
-    security_code: str
+    instrument_id: str
     opened_at: datetime
     shares: int
-    cost_price_cny: float
+    cost_price_cny: Decimal
     cohort_id: str | None
     planned_exit_date: date | None
 
@@ -476,10 +500,10 @@ class PositionLot:
 class PortfolioSnapshot:
     account_id: str
     as_of: datetime
-    cash_cny: float
+    cash_cny: Decimal
     lots: tuple[PositionLot, ...]
-    market_value_cny: float
-    nav_cny: float
+    market_value_cny: Decimal
+    nav_cny: Decimal
     snapshot_hash: str
 ```
 
@@ -509,7 +533,7 @@ var/data/snapshots/<snapshot_id>/manifest.json
 
 规范化层统一：
 
-- `security_code`；
+- `instrument_id`；
 - `trade_date`；
 - 上海时区时间戳；
 - 价格为 CNY/份或 CNY/股；
@@ -550,7 +574,7 @@ class TradableDataView(Protocol):
 
 ```text
 event_at <= as_of
-known_at <= known_cutoff
+published_at <= known_at <= known_cutoff <= decision_at
 effective_from <= as_of < effective_to（如果存在）
 ```
 
@@ -674,7 +698,7 @@ def plan_orders(
 `client_order_id` 推荐由以下字段生成哈希：
 
 ```text
-account_id | strategy_id | planned_trade_date | target_id | security_code | side
+account_id | strategy_id | planned_trade_date | target_id | instrument_id | side
 ```
 
 重复运行时必须得到同一 ID，防止重复下单。
@@ -735,7 +759,7 @@ class ExecutionConfig:
     tax_rate: float
     fixed_slippage_bps: float
     participation_rate: float
-    min_trade_notional_cny: float
+    min_trade_notional_cny: Decimal
     lot_size: int
     max_open_gap: float | None
     cash_buffer: float
@@ -957,6 +981,19 @@ RESEARCH → VALIDATED → PAPER → ACTIVE → PAUSED → RETIRED
 
 状态转换使用明确的人工决策和冻结证据，不由策略自己批准。
 
+研究阶段、证据等级和项目状态是三条相关但不互相替代的轴。状态转换采用以下最低要求：
+
+| 项目状态 | 对应研究阶段 | 最低证据要求 |
+|---|---|---|
+| `RESEARCH` | G0–G3 | E0–E3，按实际证据显示 |
+| `VALIDATED` | 已完成 G4 | E4 |
+| `PAPER` | G5 | E4；达到前向时长后可升 E5 |
+| `ACTIVE` | G6–G7 | 进入时至少 E5；真实小额证据通过后为 E6 |
+| `PAUSED` | 任意阶段人工暂停 | 保留暂停前等级并记录原因 |
+| `RETIRED` | 永久停止 | 保留最终等级和停止证据 |
+
+`quant-core` 不拥有业务生命周期或能力发布等级；账户状态不依赖 core 的版本标签。
+
 ## 18. 产物与运行目录
 
 ```text
@@ -1157,11 +1194,10 @@ execution:
 #### 事件规范化
 
 ```text
-security_code
+instrument_id
 announcement_id
 stat_date
-pub_date
-pub_time
+published_at
 known_at
 revision_no
 metric_name
@@ -1235,22 +1271,22 @@ dev = ["pytest>=8", "ruff>=0.6", "pyright>=1.1"]
 - `etf-strategy-admission`；
 - `strategy_v9_ensemble`。
 
-可以选择性依赖 `quant-core` 的已实现稳定包，但仅限：类型与标识、时间/PIT、产物哈希与重放、账本会计、契约测试。使用边界见 [quant-core 使用边界、收益与必要性](quant-core-boundary.md)。
+只有满足两个真实消费者准入规则后，才可以选择性依赖 `quant-core` 的纯时间序列、风险、组合、执行或会计计算。业务标识、金额 schema、artifact、hash、replay、账本持久化、对账和三模式编排仍由业务项目拥有。使用边界见 [quant-core 使用边界、准入与迁移](quant-core-boundary.md)。
 
 现有代码作为审查和移植来源：
 
 | 能力 | 参考文件 | 处理方式 |
 |---|---|---|
-| ETF 数据契约 | `etf-strategy-admission/.../data/contracts.py` | 精简移植 |
-| 防未来数据视图 | `etf-strategy-admission/.../data/views.py` | 精简移植 |
-| ETF 目标快照 | `etf-strategy-admission/.../intent/models.py` | 精简移植 |
-| ETF 成交模拟 | `etf-strategy-admission/.../execution/simulator.py` | 审查后移植 |
-| ETF 动量策略 | `etf-strategy-admission/strategies/etf_momentum_return/...` | 冻结公式移植 |
-| 股票数据契约 | `short-alpha-admission/.../market_data/contracts.py` | 精简移植 |
-| T+1/ADV 执行 | `short-alpha-admission/.../execution/simulator.py` | 审查后移植 |
-| 分批持仓账本 | `short-alpha-admission/.../execution/accounting.py` | 重构移植 |
-| 成交核对 | `short-alpha-admission/.../paper/reconcile.py` | 扩充后移植 |
-| 本地 Tushare 读取 | `short-alpha-admission/extensions/.../local_tushare.py` | 只移植所需数据集 |
+| ETF 数据契约 | `etf-strategy-admission/src/etf_strategy_admission/data/contracts.py` | 精简移植 |
+| 防未来数据视图 | `etf-strategy-admission/src/etf_strategy_admission/data/views.py` | 精简移植 |
+| ETF 目标快照 | `etf-strategy-admission/src/etf_strategy_admission/intent/models.py` | 精简移植 |
+| ETF 成交模拟 | `etf-strategy-admission/src/etf_strategy_admission/execution/simulator.py` | 审查后移植 |
+| ETF 动量策略 | `etf-strategy-admission/strategies/etf_momentum_return/etf_momentum_return.py` | 冻结公式移植 |
+| 股票数据契约 | `short-alpha-admission/src/short_alpha_admission/market_data/contracts.py` | 精简移植 |
+| T+1/ADV 执行 | `short-alpha-admission/src/short_alpha_admission/execution/simulator.py` | 审查后移植 |
+| 分批持仓账本 | `short-alpha-admission/src/short_alpha_admission/execution/accounting.py` | 重构移植 |
+| 成交核对 | `short-alpha-admission/src/short_alpha_admission/paper/reconcile.py` | 扩充后移植 |
+| 本地 Tushare 读取 | `short-alpha-admission/extensions/src/short_alpha_admission_extensions/data_sources/local_tushare.py` | 只移植所需数据集 |
 | 财务 as-of 思路 | `strategy_v9_ensemble/code/run_daily.py` | 重新实现，不直接复用 |
 
 避免从旧项目复制：
@@ -1388,7 +1424,7 @@ error_code
 - 账户；
 - 计划交易日；
 - `client_order_id`；
-- 证券代码；
+- 稳定 `instrument_id`；
 - 买卖方向；
 - 数量；
 - 参考价格；
@@ -1434,6 +1470,10 @@ ETF 项目通过完整验收后，使用其语义而不是直接依赖其代码�
 
 ## 27. 验收标准
 
+[共同研究框架 §9](../profit_objectives/00_common_framework.md#9-默认准入门槛) 是业务准入的
+唯一权威门槛。以下工程验收是附加条件，策略验收是对默认门槛的具体化；只能预先收紧，不能
+在看到结果后放宽。若表述冲突，以共同研究框架为准并提交文档修订。
+
 ### 27.1 工程验收
 
 - 新环境可从锁定依赖安装；
@@ -1468,6 +1508,9 @@ ETF 项目通过完整验收后，使用其语义而不是直接依赖其代码�
 - 前向表现显著偏离回测且无法解释。
 
 ## 28. 代码规模护栏
+
+以下数字是业务仓库的总规模警戒线，不是采用 `quant-core` 后的节省承诺。共享收益只按迁移后
+实际删除的重复权威代码和共同通过的契约测试统计。
 
 | 项目 | 生产代码目标 | 测试目标 | 总量警戒线 |
 |---|---:|---:|---:|

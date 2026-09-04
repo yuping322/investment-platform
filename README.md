@@ -24,7 +24,8 @@ quant-core                       无策略名、无账户政策、无生产状�
 - [可盈利目标目录](docs/profit_objectives/README.md)
 - [十二类目标的当前证据复核](docs/assessments/profit-objectives-review.md)
 - [三类账户精简框架设计](docs/architecture/trading-account-framework-design.md)
-- [quant-core 使用边界与必要性](docs/architecture/quant-core-boundary.md)
+- [quant-core 使用边界、准入与迁移](docs/architecture/quant-core-boundary.md)
+- [跨账户资本协调与组合发布](docs/architecture/portfolio-coordination.md)
 
 ## 当前原则
 

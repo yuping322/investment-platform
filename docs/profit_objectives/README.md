@@ -77,7 +77,10 @@
 
 这套目标从现有策略资产中抽取，但不继承原材料的绩效结论：
 
-- [策略研究报告](../../../jk2bt-main/strategies/策略研究报告.md)：用于识别 ETF、选股、小市值、价值、套利和 CTA 等主要机制族。
-- [策略资产盘点与分层报告](../../../jk2bt-main/docs/archive/0330_result/task11_strategy_inventory_result.md)：用于识别策略数量、运行依赖、分钟/期货覆盖和迁移难度。
-- [原策略画像设计](../../../jk2bt-main/docs/strategy_framework/strategy_profile_design.md)：其中的资产、频率、风险和依赖字段可作为元数据参考，但画像层不再成为所有策略必须接入的中心系统。
+- `jk2bt-main/strategies/策略研究报告.md`：用于识别 ETF、选股、小市值、价值、套利和 CTA 等主要机制族。
+- `jk2bt-main/docs/archive/0330_result/task11_strategy_inventory_result.md`：用于识别策略数量、运行依赖、分钟/期货覆盖和迁移难度。
+- `jk2bt-main/docs/strategy_framework/strategy_profile_design.md`：其中的资产、频率、风险和依赖字段可作为元数据参考，但画像层不再成为所有策略必须接入的中心系统。
 - 各目标文档列出的 `strategies/` 文件：仅作为代码与假设锚点，统一从 E0/E1 重新验证。
+
+以上是同级历史仓库中的来源定位，不是本仓库运行时依赖。需要复核时按仓库名取得对应版本；
+正式结论必须把来源仓库 commit 写入证据包，不能只依赖本机相对路径。

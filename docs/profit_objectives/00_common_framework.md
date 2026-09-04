@@ -90,13 +90,21 @@
 
 每条输入至少保留：
 
-- `event_time`：事实发生时间；
-- `publish_time`：市场首次可能获得的时间；
-- `available_time`：本系统实际可使用的时间；
+- `event_at`：事实发生时间；
+- `published_at`：外部来源首次公开该版本的时间；
+- `known_at`：该版本最早可被策略合法使用的时间；
 - `ingested_at`：采集入库时间；
 - `source`、`source_version` 和原始记录标识。
 
-回测只能读取 `available_time <= decision_time` 的版本。财务数据使用公告时间而不是报告期；指数、行业和基金池使用历史成分而不是今日成分。
+正式运行另外记录 `decision_at`；目标和订单记录 `effective_from`。`known_at` 不得早于
+`published_at`，生产数据通常取 `published_at`、`ingested_at`、禁运解除时间和处理完成时间中的
+最晚者；历史回放若模拟当时可用性，必须记录推导规则，不能用本次回填时间冒充历史可得时间。
+
+回测只能读取 `known_at <= known_cutoff <= decision_at` 的版本。财务数据使用公告时间而不是
+报告期；指数、行业和基金池使用历史成分而不是今日成分。
+
+旧材料中的 `event_time/publish_time/available_time/decision_time` 只作为迁移别名，分别映射到
+`event_at/published_at/known_at/decision_at`；新 schema 禁止继续使用旧名。
 
 ### 5.2 必须处理的偏差
 
