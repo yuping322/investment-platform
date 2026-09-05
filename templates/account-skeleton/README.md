@@ -10,27 +10,32 @@ python3 -m unittest discover -s tests -p 'test_*.py'     # 跑测试
 
 不需要凭证、不需要网络、不需要数据源账号。依赖只有 numpy、pandas 和
 [quant-core](https://github.com/yuping322/quant-core)——没有它们，
-`signal.py` 里调用的 `quant_core.indicators.trend.momentum`、
-`quant_core.factors.cross_section.cross_rank`，`execute.py` 里调用的
-`quant_core.execution.cost.tiered_slippage` / `almgren_chriss_impact`，
-`run_backtest.py` 里调用的
+`signal.py` 里调用的 `quant_core.indicators.trend.momentum` /
+`quant_core.factors.cross_section.cross_rank`，`target.py` 里调用的
+`quant_core.portfolio.equal_weight`，`liquidity.py` 里调用的
+`quant_core.timeseries.pit.trading_days_since_first_seen`，`execute.py`
+里调用的 `quant_core.execution.cost.tiered_slippage` /
+`almgren_chriss_impact`，`run_backtest.py` 里调用的
 `quant_core.evaluation.splitting.walk_forward_split`，都无从谈起。
 
 ## 1. 它是什么
 
 一份**形状**参考：目录怎么分、数据怎么流、账本长什么样、报告输出什么字段、
-每天怎么串起来。十个文件、约 1000 行，一到两小时能读完。
+每天怎么串起来。十个文件、约 1050 行，一到两小时能读完。
 
 ```text
 account/
 ├── config.py    成本与制度参数（所有会变的数值集中在这里）——含 ADV 分档表、
-│                walk-forward 分段参数
+│                新股冷启动阈值、walk-forward 分段参数
 ├── data.py      取数 + PIT 存储 + known_at 截断
 ├── signal.py    信号（玩具，复制后整个替换）——动量计算调用
 │                quant_core.indicators，截面排名调用 quant_core.factors
-├── target.py    目标权重（想持有什么）
-├── liquidity.py ADV（分位+绝对值）与波动率——喂给 execute.py 的成本模型，
-│                截面分位排名调用 quant_core.factors.cross_section.cross_rank
+├── target.py    目标权重（想持有什么）——等权分配调用
+│                quant_core.portfolio.equal_weight
+├── liquidity.py ADV（分位+绝对值）、波动率、新股在市时长——喂给 execute.py
+│                的成本模型和可交易性判据；分位排名调用
+│                quant_core.factors.cross_section.cross_rank，在市时长
+│                调用 quant_core.timeseries.pit.trading_days_since_first_seen
 ├── execute.py   可成交性 + 成本 + 成交（能不能买到、花多少）——滑点/冲击
 │                成本调用 quant_core.execution.cost
 ├── ledger.py    账本（Decimal、不可变、守恒检查）——不调用 quant-core，
@@ -41,7 +46,7 @@ run_backtest.py  按 purged walk-forward 分折跑，逐折报 OOS 表现；分�
                  quant_core.evaluation.splitting，绩效统计（年化/Sharpe/
                  回撤/Calmar）调用 quant_core.evaluation
 tests/           守恒测试 + 未来函数测试 + 两个 quant-core 调用测试
-                 （signal 一个、execute+分段一个）
+                 （signal 一个、execute+liquidity+target+分段一个）
 ```
 
 ## 2. 它不是什么
@@ -54,10 +59,10 @@ tests/           守恒测试 + 未来函数测试 + 两个 quant-core 调用测
 - **不接真实数据源。** 用确定性合成数据。样例一旦依赖真实数据源就会腐烂
   （token 过期、字段改名、接口下线），而样例的价值在形状不在内容。
 - **不重新实现 quant-core 已有的确定型计算。** 时序动量、截面排名、
-  年化收益、Sharpe、最大回撤、Calmar、ADV 分档滑点查表、Almgren-Chriss
-  冲击成本公式、walk-forward 分段边界，全部来自 `quant_core`。骨架自己
-  只写业务判断（样本够不够格、选前几名、什么算封板、ADV 分档表长什么样、
-  分几折）。
+  等权分配、年化收益、Sharpe、最大回撤、Calmar、ADV 分档滑点查表、
+  Almgren-Chriss 冲击成本公式、新股在市时长计数、walk-forward 分段边界，
+  全部来自 `quant_core`。骨架自己只写业务判断（样本够不够格、选前几名、
+  什么算封板、ADV 分档表长什么样、新股冷启动几天、分几折）。
 
 ## 3. 跑一遍会看到什么
 
@@ -65,8 +70,8 @@ tests/           守恒测试 + 未来函数测试 + 两个 quant-core 调用测
 walk-forward: 3 折，n_windows=3（区间不够长的折已跳过）
 
 fold 0  test=2026-02-10..2026-03-02 (15 sessions, blocked 0)
-  NAV 957790.07 (-4.22%)  fills 41  fees 5919.93
-  annualized return -49.42%  sharpe -2.33  max_dd -6.91%  calmar -7.16
+  NAV 1000000.00 (+0.00%)  fills 0  fees 0.00
+  annualized return +0.00%  sharpe 0.00  max_dd 0.00%  calmar 0.00
 
 fold 1  test=2026-04-10..2026-04-30 (15 sessions, blocked 0)
   NAV 1077041.36 (+7.70%)  fills 44  fees 7096.64
@@ -76,19 +81,35 @@ fold 2  test=2026-06-10..2026-06-30 (15 sessions, blocked 0)
   NAV 989024.10 (-1.10%)  fills 47  fees 28546.90
   annualized return -8.56%  sharpe -0.50  max_dd -4.66%  calmar -1.84
 
-跨折稳定性：sharpe 均值 3.67 标准差 8.86  年化收益均值 +82.59% 标准差 194.35%
+跨折稳定性：sharpe 均值 4.45 标准差 8.15  年化收益均值 +99.07% 标准差 179.06%
 ```
 
-**这三折的数字差得离谱，这本身就是骨架现在要教的第一件事。** 同一套
-20 日动量规则，换一个 15 个交易日的样本外窗口，年化收益从 -49% 摆到
-+306%——不是策略在不同月份真的表现天差地别，是**15 个交易日的窗口本身
-噪声就大到年化之后没有意义**。这正是 purged walk-forward 存在的理由：
-一次跑完全程只会给你一个数字，掩盖掉这种窗口到窗口的不稳定；分折之后，
-"跨折 Sharpe 标准差"这个数字本身就是风险信号——标准差越大，说明这个策略
-的样本外表现越不可信，不管全期报告写的年化数字有多好看。折的边界
-（train/test 怎么切）调用 `quant_core.evaluation.splitting.
-walk_forward_split`，不是骨架自己算的；年化收益、Sharpe、最大回撤、
-Calmar 这四个数字调用 `quant_core.evaluation`，也不是骨架自己算的。
+**这三折的数字差得离谱，这本身就是骨架现在要教的第一件事。** fold 1
+到 fold 2，同一套 20 日动量规则，换一个 15 个交易日的样本外窗口，年化
+收益从 +306% 摆到 -9%——不是策略在不同月份真的表现天差地别，是
+**15 个交易日的窗口本身噪声就大到年化之后没有意义**。这正是 purged
+walk-forward 存在的理由：一次跑完全程只会给你一个数字，掩盖掉这种窗口
+到窗口的不稳定；分折之后，"跨折 Sharpe 标准差"这个数字本身就是风险
+信号——标准差越大，说明这个策略的样本外表现越不可信，不管全期报告写的
+年化数字有多好看。折的边界（train/test 怎么切）调用
+`quant_core.evaluation.splitting.walk_forward_split`，不是骨架自己算的；
+年化收益、Sharpe、最大回撤、Calmar 这四个数字调用
+`quant_core.evaluation`，也不是骨架自己算的。
+
+**fold 0 一笔都没成交，这是第二件要教的事。** `UNIVERSE` 里的 5 只合成
+标的都是从数据集第 0 天就存在的（没有真实市场里参差不齐的上市时间），
+而 `config.py::Rules.new_listing_cooldown_sessions = 60`（沿用
+analysis_v2 的历史基准）意味着"距首次出现不满 60 个交易日不买"——fold 0
+的样本外窗口落在第 28~42 个交易日，全程都在冷启动期内，于是全部 5 只
+标的整折都买不进。**这不是 bug，是把一条真实的可交易性规则套在一个
+"全体标的同一天上市"的玩具宇宙上，必然会撞出的结果**：真实仓库的历史
+数据里，标的上市时间是分散的，冷启动只会挡掉少数刚上市的名字，不会
+挡掉一整个时间段；这里刻意保留这个撞车，而不是调低冷启动阈值让 fold 0
+好看——样例的价值在于诚实展示"规则 A + 数据形状 B"会撞出什么，不在于
+每一折都有成交。真实仓库接入真实数据源之后，这条路径会正常工作。
+"距首次出现过了几个交易日"由
+`quant_core.timeseries.pit.trading_days_since_first_seen` 算，"冷启动
+定多少天"是 `config.py::Rules` 的业务判断。
 
 费用比旧版本（固定 5bp 滑点）明显更高——现在滑点按 ADV 截面分位分档
 （`quant_core.execution.cost.tiered_slippage`），5 个合成标的的分位天然
@@ -99,20 +120,22 @@ Calmar 这四个数字调用 `quant_core.evaluation`，也不是骨架自己算�
 
 `blocked 0` 是 fail-closed 生效的次数——样本不足或当日无行情时不交易，
 而不是"尽量做一点"。静默降级比停下来危险得多：它产生看起来正常的错误
-结果。（这一版三折都恰好没有触发，不代表这条路径没用——把
-`config.walk_forward` 的窗口调短或把 `lookback_sessions` 调大，会重新
-触发它。）
+结果。留意它跟 fold 0"一笔都没成交"是两回事：`blocked` 只统计"当天连
+信号都算不出来"，不统计"信号算出来了、但目标里的标的全部因为冷启动/
+涨跌停/停牌而不可交易"——后者现在只能从 `fills 0` 反推，这是当前实现
+的一个已知局限，真实仓库如果要精确区分这两种"没交易"，需要在
+`plan_fills` 里把"目标非空但全部不可交易"也计为一种 blocked 原因。
 
 ## 4. 复制后按顺序改这些
 
 | 顺序 | 文件 | 改什么 |
 |---|---|---|
-| 1 | `account/config.py` | `account_id`、初始资金、真实费率、涨跌幅与结算规则、ADV 分档表、walk-forward 折数/窗口 |
+| 1 | `account/config.py` | `account_id`、初始资金、真实费率、涨跌幅与结算规则、ADV 分档表、新股冷启动天数、walk-forward 折数/窗口 |
 | 2 | `account/data.py` | 换成真实数据源；**`known_at` 填数据实际到达时间**，不是回填时间 |
 | 3 | `account/signal.py` | **整个替换**成该账户的收益机制 |
-| 4 | `account/target.py` | 目标构建规则（仓位上限、行业约束、现金防守） |
-| 5 | `account/liquidity.py` | 一般不用大改；ADV/波动率窗口在 config 里调，公式本身来自 quant-core |
-| 6 | `account/execute.py` | 补该市场的判据（ST、退市、新股、融券可得性） |
+| 4 | `account/target.py` | 目标构建规则（仓位上限、行业约束、现金防守）；等权分配一般不用改 |
+| 5 | `account/liquidity.py` | 一般不用大改；ADV/波动率窗口、冷启动阈值在 config 里调，公式本身来自 quant-core |
+| 6 | `account/execute.py` | 补该市场的判据（ST、退市、融券可得性）——新股冷启动已经有了 |
 | 7 | `account/report.py` | 补 `exposures`、`capacity_cny`、`stress_loss_cny` |
 | 8 | `tests/` | **保留这四个测试**（守恒、未来函数、两个 quant-core 调用测试），按新数据源调整夹具 |
 | 9 | 新建 `docs/charter.md` | 冻结目标章程，见[共同框架](../../docs/profit_objectives/00_common_framework.md)第 2 节 |

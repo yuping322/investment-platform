@@ -14,7 +14,7 @@ from account.config import AccountConfig
 from account.data import Bar, amount_panel, close_panel, latest_bars, visible_bars
 from account.execute import plan_fills
 from account.ledger import Ledger, apply_fill, check_conservation
-from account.liquidity import compute_liquidity_inputs
+from account.liquidity import compute_latest_tenure, compute_liquidity_inputs
 from account.signal import cross_sectional_rank_scores, momentum_scores
 from account.target import top_n_equal_weight
 
@@ -66,6 +66,7 @@ def run_one_day(
         adv_window=config.costs.adv_window,
         vol_window=config.costs.vol_window,
     )
+    tenure_sessions = compute_latest_tenure([(b.trade_date, b.symbol) for b in visible])
 
     fills = plan_fills(
         ledger,
@@ -78,6 +79,7 @@ def run_one_day(
         adv_absolute=adv_absolute,
         adv_percentile=adv_percentile,
         daily_volatility=daily_volatility,
+        tenure_sessions=tenure_sessions,
     )
     for fill in fills:
         ledger = apply_fill(ledger, fill, cash_precision=config.rules.cash_precision)
