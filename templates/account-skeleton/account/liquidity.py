@@ -1,4 +1,5 @@
-"""流动性输入层：给 execute.py 的成本模型准备 ADV 和波动率。
+"""流动性输入层：给 execute.py 的成本模型和可交易性判据准备 ADV、波动率、
+新股在市时长。
 
 ADV（近 N 日平均成交额）的窗口长度、以及"用哪个字段算成交额"是本仓库的
 业务选择（见 config.py::Costs 的说明），但"给定 ADV 序列，截面分位怎么
@@ -9,6 +10,10 @@ daily_volatility 是给 quant_core.execution.cost.almgren_chriss_impact
 用的窗口日收益标准差，用 quant_core.evaluation.performance.simple_returns
 算收益率序列，标准差本身是 pandas 内置操作，没有对应的 quant-core 导出
 函数（不是"确定型计算值得共享"的量级）。
+
+新股在市时长用 quant_core.timeseries.pit.trading_days_since_first_seen
+算——"距首次出现过了几个交易日"是纯计数，"够不够格买"（阈值定多少）
+留给 execute.py 按 config.py::Rules.new_listing_cooldown_sessions 判断。
 """
 
 from __future__ import annotations
@@ -18,6 +23,7 @@ from datetime import date
 import pandas as pd
 from quant_core.evaluation.performance import simple_returns
 from quant_core.factors.cross_section import cross_rank
+from quant_core.timeseries.pit import trading_days_since_first_seen
 
 
 def compute_liquidity_inputs(
@@ -67,3 +73,21 @@ def compute_liquidity_inputs(
         daily_volatility[symbol] = float(returns.std())
 
     return adv_absolute, adv_percentile, daily_volatility
+
+
+def compute_latest_tenure(bars_long: list[tuple[date, str]]) -> dict[str, int]:
+    """给定只到决策时点为止可见的 (trade_date, symbol) 长表，算每个标的
+    最新一条可见记录距其首次出现过了几个交易日。
+
+    调用 quant_core.timeseries.pit.trading_days_since_first_seen 算全表
+    的逐行 tenure，这里只是取每个标的最后一行——"最后一行"要按日期取
+    （不能假设输入已按标的分组排序），所以用 groupby + idxmax。
+    """
+    if not bars_long:
+        return {}
+    dates = pd.Series([d for d, _ in bars_long])
+    symbols = pd.Series([s for _, s in bars_long])
+    tenure = trading_days_since_first_seen(dates, symbols)
+    frame = pd.DataFrame({"date": dates, "symbol": symbols, "tenure": tenure})
+    latest_idx = frame.groupby("symbol")["date"].idxmax()
+    return frame.loc[latest_idx].set_index("symbol")["tenure"].to_dict()

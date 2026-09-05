@@ -6,13 +6,17 @@
 
 from __future__ import annotations
 
+from quant_core.portfolio import equal_weight
+
 
 def top_n_equal_weight(
     scores: dict[str, float], *, top_n: int, min_score: float = 0.0
 ) -> dict[str, float]:
     """取分数最高的 N 个等权，且分数必须高于 min_score。
 
-    并列时按标的代码排序，保证确定性。
+    并列时按标的代码排序，保证确定性。挑哪 N 个是本账户的业务判断；
+    "N 个怎么等权"是纯数学，调用 quant_core.portfolio.equal_weight，
+    不自己写 `1.0 / len(picked)`。
 
     min_score 的含义取决于调用方传入的分数口径：原始动量分数下，
     0.0 表示"至少要是正动量"；截面百分位排名下（quant_core.factors.
@@ -26,5 +30,5 @@ def top_n_equal_weight(
     picked = [symbol for symbol, score in ranked[:top_n] if score > min_score]
     if not picked:
         return {}
-    weight = 1.0 / len(picked)
-    return {symbol: weight for symbol in picked}
+    weights = equal_weight(len(picked))
+    return dict(zip(picked, weights.tolist(), strict=True))

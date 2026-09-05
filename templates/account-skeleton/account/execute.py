@@ -12,6 +12,11 @@
 `tiered_slippage`，冲击成本用 `almgren_chriss_impact`）——两个都是确定型
 公式，账户只提供"用哪张表""这只标的 ADV/波动率是多少"，不重新实现公式
 本身。见 account/liquidity.py、account/config.py::Costs 的说明。
+
+新股冷启动判据用 quant_core.timeseries.pit.trading_days_since_first_seen
+算"这只标的距首次出现过了几个交易日"——这一步是纯计数，不是业务判断；
+"冷启动阈值定多少天"（config.py::Rules.new_listing_cooldown_sessions）
+才是业务判断。
 """
 
 from __future__ import annotations
@@ -27,9 +32,16 @@ from account.data import Bar
 from account.ledger import Fill, Ledger
 
 
-def is_buyable(bar: Bar) -> bool:
-    """停牌或封涨停买不进。真实仓库可能还要加 ST、退市、新股等判据。"""
-    return not bar.suspended and bar.close < bar.up_limit
+def is_buyable(bar: Bar, *, tenure_sessions: int | None, cooldown_sessions: int) -> bool:
+    """停牌、封涨停、或还没过新股冷启动期，买不进。
+
+    真实仓库可能还要加 ST、退市等判据。`tenure_sessions` 缺失（该标的
+    还没有可见历史，理论上不会发生——出现在这里说明该标的至少有当日一根
+    bar）时不做冷启动过滤，交给停牌/涨停判据兜底。
+    """
+    if bar.suspended or bar.close >= bar.up_limit:
+        return False
+    return tenure_sessions is None or tenure_sessions >= cooldown_sessions
 
 
 def is_sellable(bar: Bar) -> bool:
@@ -96,6 +108,7 @@ def plan_fills(
     adv_absolute: dict[str, float],
     adv_percentile: dict[str, float],
     daily_volatility: dict[str, float],
+    tenure_sessions: dict[str, int],
 ) -> list[Fill]:
     """先卖后买，卖出释放的现金可用于买入。跳过不可成交的标的。"""
     equity = ledger.equity({s: Decimal(str(b.close)) for s, b in bars.items()})
@@ -138,7 +151,11 @@ def plan_fills(
     # 2) 买入：补足到目标数量，受可用现金约束
     for symbol in sorted(targets):
         bar = bars.get(symbol)
-        if bar is None or not is_buyable(bar):
+        if bar is None or not is_buyable(
+            bar,
+            tenure_sessions=tenure_sessions.get(symbol),
+            cooldown_sessions=rules.new_listing_cooldown_sessions,
+        ):
             continue
         price = Decimal(str(bar.close))
         target_qty = round_to_lot(

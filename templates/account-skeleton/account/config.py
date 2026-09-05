@@ -41,11 +41,19 @@ class Costs:
 
 @dataclass(frozen=True)
 class Rules:
-    """交易所制度参数。会随监管变化，所以是参数不是常量。"""
+    """交易所制度参数。会随监管变化，所以是参数不是常量。
+
+    new_listing_cooldown_sessions：新股距首次出现不足这个交易日数就不买
+    （见 execute.py::is_buyable）。60 沿用 analysis_v2 的历史基准
+    （quant-core 迁移清单 B9 记录）；具体标的距首次出现过了几个交易日
+    由 quant_core.timeseries.pit.trading_days_since_first_seen 算，
+    这里只定阈值。
+    """
 
     lot_size: int = 100
     settlement_sessions: int = 1  # T+1
     cash_precision: Decimal = Decimal("0.01")
+    new_listing_cooldown_sessions: int = 60
 
 
 @dataclass(frozen=True)
