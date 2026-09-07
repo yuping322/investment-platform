@@ -1,0 +1,6 @@
+objective: convertible_bond_convexity
+fixture: deterministic_v0
+execution: next_session_open
+cost_bps_one_way: 18
+top_n: 2
+status: fixture_validated_terms_data_pending

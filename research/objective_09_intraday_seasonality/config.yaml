@@ -1,0 +1,7 @@
+objective: intraday_seasonality
+fixture: deterministic_v0
+execution: next_minute
+cost_bps_one_way: 2
+entry_bar: 2
+exit_bar: 5
+status: fixture_validated_tick_data_pending

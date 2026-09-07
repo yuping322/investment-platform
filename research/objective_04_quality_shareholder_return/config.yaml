@@ -1,0 +1,7 @@
+objective: quality_shareholder_return
+fixture: deterministic_v0
+decision_frequency: every_20_sessions
+execution: next_session_open
+cost_bps_one_way: 12
+top_n: 3
+status: fixture_validated_financial_pit_pending

@@ -1,0 +1,6 @@
+objective: fund_discount
+fixture: deterministic_v0
+execution: next_session_open
+cost_bps_one_way: 10
+discount_threshold: -0.01
+status: fixture_validated_redemption_pending

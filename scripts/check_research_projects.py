@@ -1,0 +1,44 @@
+"""Static smoke checks for the twelve research projects.
+
+This checks repository organization only.  It does not impose a runtime
+business schema on individual projects.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+RESEARCH = ROOT / "research"
+EXPECTED = [
+    "objective_01_stock_mean_reversion",
+    "objective_02_index_futures_basis",
+    "objective_03_convertible_bond_convexity",
+    "objective_04_quality_shareholder_return",
+    "objective_05_cross_asset_trend",
+    "objective_06_etf_trend_defense",
+    "objective_07_industry_regime",
+    "objective_08_fund_discount",
+    "objective_09_intraday_seasonality",
+    "objective_10_information_diffusion",
+    "objective_11_ah_relative_value",
+    "objective_12_option_volatility",
+]
+
+
+def main() -> int:
+    required = ("README.md", "config.yaml", "decision.md", "run.py", "tests/__init__.py")
+    missing = [
+        f"{name}/{relative}"
+        for name in EXPECTED
+        for relative in required
+        if not (RESEARCH / name / relative).exists()
+    ]
+    if missing:
+        raise SystemExit(f"missing project charters: {', '.join(missing)}")
+    print(f"research project charters: {len(EXPECTED)}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -68,6 +68,23 @@ quant-core                       无状态、可独立测试的计算零件
 - [生产账户参考设计](docs/architecture/trading-account-framework-design.md)
 - [跨账户资本协调与组合发布](docs/architecture/portfolio-coordination.md)
 - [系统全景](docs/architecture/system-landscape.md)
+- [十二类研究实现验证计划](docs/architecture/research-framework-validation.md)
+
+## 当前实现
+
+十二个 `research/objective_*` 目录现在都包含确定性夹具、最小策略、成本后回测、测试和首轮决定。
+它们用于验证研究框架和 `quant-core` 边界，不代表十二个目标已经获得真实市场准入。
+
+使用 Python 3.11+ 安装固定版本依赖后，可以运行：
+
+```bash
+python scripts/check_research_projects.py
+pytest -q research
+python scripts/run_research_smoke.py
+```
+
+每个项目的首轮 `STOP` 或 `CONTINUE` 只针对本地确定性夹具；真实数据、样本外、容量和前向证据仍需
+按各项目的 `decision.md` 逐项补齐。
 
 ## 原则
 

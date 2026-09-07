@@ -1,0 +1,8 @@
+objective: etf_trend_defense
+fixture: deterministic_v0
+decision_frequency: weekly_proxy
+execution: next_session_open
+commission_bps: 2
+slippage_tiers: [[0.5, 3.0], [0.8, 2.0]]
+top_n: 2
+status: fixture_validated_real_data_pending

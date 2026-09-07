@@ -1,0 +1,8 @@
+objective: industry_regime
+fixture: deterministic_v0
+decision_frequency: daily_proxy
+execution: next_session_open
+cost_bps_one_way: 15
+window: 15
+top_n: 2
+status: fixture_validated_taxonomy_pending

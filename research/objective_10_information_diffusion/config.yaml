@@ -1,0 +1,7 @@
+objective: information_diffusion
+fixture: deterministic_v0
+execution: next_session_open
+cost_bps_one_way: 20
+hold_days: 3
+event_family: synthetic_earnings_quality
+status: fixture_validated_event_source_pending

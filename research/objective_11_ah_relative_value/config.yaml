@@ -1,0 +1,6 @@
+objective: ah_relative_value
+fixture: deterministic_v0
+execution: next_session_pair_proxy
+cost_bps_one_way: 25
+window: 20
+status: fixture_validated_permissions_pending

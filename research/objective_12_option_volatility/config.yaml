@@ -1,0 +1,6 @@
+objective: option_volatility
+fixture: deterministic_v0
+execution: next_session_mark_proxy
+cost_bps_one_way: 35
+max_option_weight: 0.25
+status: fixture_validated_option_chain_pending

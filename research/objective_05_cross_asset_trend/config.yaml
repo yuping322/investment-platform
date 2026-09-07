@@ -1,0 +1,8 @@
+objective: cross_asset_trend
+fixture: deterministic_v0
+decision_frequency: daily
+execution: next_session_mark
+cost_bps_one_way: 8
+window: 20
+risk_budget: 0.8
+status: fixture_validated_contract_data_pending

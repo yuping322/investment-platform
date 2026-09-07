@@ -1,0 +1,7 @@
+objective: index_futures_basis
+fixture: deterministic_v0
+contracts: [IF.NEAR, IF.FAR]
+execution: next_session_close_proxy
+cost_bps_one_way: 5
+entry_z: 0.5
+status: fixture_validated_permissions_pending

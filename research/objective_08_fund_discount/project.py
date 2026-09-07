@@ -1,0 +1,60 @@
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+from quant_core.evaluation.performance import cumulative_nav, max_drawdown, sharpe_ratio
+
+
+def make_fixture(n_days: int = 100) -> pd.DataFrame:
+    dates = pd.bdate_range("2021-01-04", periods=n_days)
+    nav = 1.0 + np.cumsum(0.0005 + 0.002 * np.sin(np.arange(n_days) / 9))
+    price = nav * (1 - 0.025 * np.exp(-np.arange(n_days) / 30) + 0.003 * np.sin(np.arange(n_days) / 5))
+    return pd.DataFrame({"trade_date": dates, "open": price * 1.0005, "close": price, "nav": nav, "nav_known_at": dates.tz_localize("Asia/Shanghai") + pd.Timedelta(hours=8), "redemption_available": True})
+
+
+def prepare_data(raw: pd.DataFrame) -> pd.DataFrame:
+    required = {"trade_date", "open", "close", "nav", "nav_known_at", "redemption_available"}
+    if missing := required.difference(raw.columns):
+        raise ValueError(f"missing columns: {sorted(missing)}")
+    frame = raw.copy()
+    frame["trade_date"] = pd.to_datetime(frame["trade_date"]).dt.normalize()
+    frame["nav_known_at"] = pd.to_datetime(frame["nav_known_at"])
+    if frame["nav_known_at"].dt.tz is None:
+        frame["nav_known_at"] = frame["nav_known_at"].dt.tz_localize("Asia/Shanghai")
+    if (frame["nav_known_at"].dt.tz_convert("Asia/Shanghai").dt.normalize() > frame["trade_date"].dt.tz_localize("Asia/Shanghai")).any():
+        raise ValueError("NAV is not available by the decision date")
+    return frame.sort_values("trade_date").reset_index(drop=True)
+
+
+def generate_targets(prepared: pd.DataFrame, *, discount_threshold: float = -0.01) -> pd.DataFrame:
+    rows = []
+    dates = list(prepared.trade_date)
+    for i, row in prepared.iloc[:-1].iterrows():
+        discount = row["close"] / row["nav"] - 1
+        weight = 1.0 if discount <= discount_threshold and row["redemption_available"] else 0.0
+        rows.extend([
+            {"decision_at": row.trade_date, "effective_from": dates[i + 1], "instrument_id": "FUND.01", "target_weight": weight},
+            {"decision_at": row.trade_date, "effective_from": dates[i + 1], "instrument_id": "CASH.CNY", "target_weight": 1 - weight},
+        ])
+    return pd.DataFrame(rows)
+
+
+def run_backtest(prepared: pd.DataFrame, targets: pd.DataFrame, *, cost_bps: float = 10.0) -> pd.DataFrame:
+    frame = prepared.set_index("trade_date")
+    by_date = {d: g.set_index("instrument_id")["target_weight"] for d, g in targets.groupby("effective_from")}
+    current = pd.Series({"FUND.01": 0.0, "CASH.CNY": 1.0})
+    rows = []
+    for date, row in frame.iterrows():
+        desired = by_date.get(date, current).reindex(current.index).fillna(0)
+        turnover = float((desired - current).abs().sum())
+        gross = float(desired["FUND.01"] * (row["close"] / row["open"] - 1))
+        cost = turnover * cost_bps / 10000
+        rows.append({"trade_date": date, "gross_return": gross, "turnover": turnover, "cost": cost, "net_return": gross - cost})
+        current = desired
+    result = pd.DataFrame(rows).set_index("trade_date")
+    result["nav"] = cumulative_nav(result["net_return"])
+    return result
+
+
+def summarize(result: pd.DataFrame) -> dict[str, float | str]:
+    return {"decision": "CONTINUE" if result["nav"].iloc[-1] > 1 else "STOP", "total_return": float(result["nav"].iloc[-1] - 1), "sharpe": sharpe_ratio(result["net_return"], periods_per_year=252), "max_drawdown": max_drawdown(result["net_return"])}
