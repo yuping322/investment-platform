@@ -1,0 +1,38 @@
+# 参数保存，不保存流程（见 strategy-project-conventions.md 第 5 节）。
+# 这一版全部是玩具参数，复制/继续这份研究前请按
+# docs/profit_objectives/06_etf_trend_defense.md 第 13 节"待冻结决策"重新定。
+
+universe:
+  - instrument_id: "510300.SH"   # 沪深300ETF（合成）
+    asset_class: equity
+  - instrument_id: "159915.SZ"   # 创业板ETF（合成）
+    asset_class: equity
+  - instrument_id: "511260.SH"   # 十年国债ETF（合成）
+    asset_class: bond
+  - instrument_id: "511010.SH"   # 国债ETF（合成）
+    asset_class: bond
+  - instrument_id: "518880.SH"   # 黄金ETF（合成）
+    asset_class: gold
+
+sample:
+  start_date: "2023-01-02"
+  end_date: "2026-06-30"
+  synthetic_seed: 20260904
+
+strategy:
+  lookback_sessions: 25
+  absolute_trend_threshold: 0.0   # 必须是正的原始动量，不是"跌得比别人少"
+  top_n: 1
+  rebalance_every_sessions: 5     # 近似周频
+
+execution:
+  initial_aum: 1000000.0
+  commission_bps: 3.0
+  stamp_duty_bps: 0.0             # ETF 二级市场买卖免印花税
+  adv_window: 20
+  vol_window: 20
+
+walk_forward:
+  n_windows: 3
+  min_train_sessions: 120
+  min_test_sessions: 60
