@@ -1,21 +1,47 @@
-# Repository Guidance
+# Investment Research Guidance
 
 ## Scope
 
-This repository owns investment objectives, evidence assessments, account boundaries, business lifecycle policy, and portfolio-level coordination documents.
+本仓库是投资研究工作区。默认交付物是一个小型、可证伪、能够计算成本后结果的策略研究，
+不是生产交易平台、通用回测框架或策略插件系统。
 
-It does not own reusable quantitative mechanisms or the runtime implementation of individual strategies.
+开发 `research/<objective>/` 下的策略前，先阅读
+`docs/architecture/strategy-project-conventions.md`。该文档定义本仓库的研究接口、数据语义和
+逻辑分层；它是开发参考，不得实现成公共基类、schema 校验器或运行时依赖。
 
-## Boundaries
+## Default research path
 
-- Each business repository is end to end: its own data ingestion, PIT storage, signals, targets, orders, fills, ledger, attribution, reporting, and scheduling. Business repositories never import each other or this repository.
-- Deterministic computations (indicators, return and performance statistics, factor evaluation, cross-sectional operators, covariance, portfolio weights) may move into `quant-core` without waiting for a second consumer, provided they have an independent expected result and differential tests.
-- Semantics-determined computations (ledger conventions, Order/Fill meaning, tradability criteria, cost conventions, PIT field semantics) belong in `quant-core` only after at least two real consumers exist.
-- When the tier is unclear, keep the capability in the business repository.
-- Strategy signals, target construction, execution policy, account ledger, and daily operations belong in the corresponding independent business repository.
-- Candidate objectives must not be described as production-ready without evidence that satisfies the documented admission gates.
-- Preserve point-in-time, cost, capacity, and execution assumptions in every objective assessment.
-- Follow the six explicit conventions in `docs/architecture/repo-conventions.md`; leave every other choice to local judgement.
-- Keep this repository light. `templates/` is the only runnable code here: a skeleton to be copied, never imported as a dependency, never synced back. Prefer removing a document over adding one that does not change a specific decision.
-- Never turn the skeleton into an importable package, and never point it at a real data source; it uses deterministic synthetic data so it always runs in CI.
-- Do not add credentials, market data, generated runs, caches, or broker statements.
+默认数据流只有：
+
+```text
+原始数据 -> 可用数据 -> 目标权重 -> 成本后回测 -> 研究结论
+```
+
+- 一个研究目录只回答一个收益机制，不容纳多个可切换策略。
+- `data` 负责读取、规范化和 PIT 截断；时间可用性只在这里判断一次。
+- `strategy` 只接收内存数据和显式参数，输出完整目标权重。
+- `backtest` 只处理执行时点、换手、成本、收益和净值，不重新解释策略。
+- `report` 只汇总证据，不修改信号、目标或回测结果。
+- `run` 只做直线组合，不创建 Engine、Manager、Registry、Workflow 或插件层。
+- 小项目可以合并模块；不得为了对应架构名词建立空目录、转发类或重复校验层。
+- 未获平台批准进入 G5 前向模拟的项目不实现订单、成交、账本、调度、对账和生命周期。
+
+## Core boundary
+
+- 优先直接调用 `quant-core` 已有的无状态计算函数，不为单次调用包装业务接口。
+- 使用前检查 `quant-core` 当前可导入的公开符号；README 中的候选模块地图不等于已实现 API。
+- I/O、数据商字段、策略规则和研究结论留在本仓库。
+- 不确定一项能力是否属于 core 时，先在当前研究项目内保持最小实现。
+
+## Development discipline
+
+- 同一业务规则只有一个所有者和一个判断位置；边界通过后，内部代码信任上一步输出。
+- 函数优先；只有对象确实维护不变量时才创建类。
+- 不为未来策略增加配置项、抽象层或扩展点。
+- 测试覆盖 PIT、执行时点、成本和关键计算，不复制实现结构。
+- 完成前删除无用参数、包装层、兼容分支和没有当前消费者的抽象。
+- 候选目标不得在证据满足共同研究框架前描述为生产就绪。
+- 不添加凭证、市场数据、生成运行、缓存或券商文件。
+
+`templates/account-skeleton/` 是已有的生产账户历史参考，不是研究项目入口。除非用户明确要求
+研究 G5 之后的账户化，否则不要复制、运行、扩展或据此设计目录。

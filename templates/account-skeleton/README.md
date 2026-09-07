@@ -1,15 +1,16 @@
 # 账户骨架
 
-一个端到端、可运行的最小业务仓库。**复制它，不要 import 它。**
+一个可运行的历史账户形状样例。它不是当前生产契约，也不是普通研究项目入口；只有研究通过
+G4、获平台批准进入 G5 后，才可选择性复制其结构，且不得 import 它。
 
 ```bash
-pip install -e .                                          # 装 numpy/pandas/quant-core
-python3 run_backtest.py                                  # 按 walk-forward 分折跑回测
-python3 -m unittest discover -s tests -p 'test_*.py'     # 跑测试
+python3.11 -m pip install -e .                            # 装 numpy/pandas/quant-core
+python3.11 run_backtest.py                                # 按 walk-forward 分折跑回测
+python3.11 -m unittest discover -s tests -p 'test_*.py'   # 跑测试
 ```
 
-不需要凭证、不需要网络、不需要数据源账号。依赖只有 numpy、pandas 和
-[quant-core](https://github.com/yuping322/quant-core)——没有它们，
+运行样例不需要凭证、市场网络或数据源账号；首次安装若本机没有 wheel/缓存，仍需从包源和 Git
+取得依赖。依赖只有 numpy、pandas 和 [quant-core](https://github.com/yuping322/quant-core)——没有它们，
 `signal.py` 里调用的 `quant_core.indicators.trend.momentum` /
 `quant_core.factors.cross_section.cross_rank`，`target.py` 里调用的
 `quant_core.portfolio.equal_weight`，`liquidity.py` 里调用的
@@ -17,6 +18,9 @@ python3 -m unittest discover -s tests -p 'test_*.py'     # 跑测试
 里调用的 `quant_core.execution.cost.tiered_slippage` /
 `almgren_chriss_impact`，`run_backtest.py` 里调用的
 `quant_core.evaluation.splitting.walk_forward_split`，都无从谈起。
+
+样例 `pyproject.toml` 的 `quant-core` 来源是浮动教学配置，不能直接用于生产。复制到独立账户后
+必须改为审核过的 tag/commit，生成精确锁文件，并按生产账户参考设计记录环境 hash。
 
 ## 1. 它是什么
 
@@ -54,8 +58,9 @@ tests/           守恒测试 + 未来函数测试 + 两个 quant-core 调用测
 - **不是框架。** 没有基类、没有插件、没有注册表、没有配置系统。
 - **不是 alpha。** `signal.py` 是 20 日动量，教科书例子，复制后请整个替换——
   但动量本身怎么算、截面怎么排名，交给 quant-core，不要跟着重写。
-- **不是完整实现。** `report.py` 只填了 `AccountReport` 的必填子集，
-  `exposures` 等字段按[组合发布文档](../../docs/architecture/portfolio-coordination.md)自行补齐。
+- **不是完整实现。** `report.py` 是非合规的教学子集，不得作为 `AccountReport` 发给平台；
+  schema、策略版本、容量、压力、暴露、有效期、hash 和签名等完整字段以
+  [组合发布文档](../../docs/architecture/portfolio-coordination.md)为准。
 - **不接真实数据源。** 用确定性合成数据。样例一旦依赖真实数据源就会腐烂
   （token 过期、字段改名、接口下线），而样例的价值在形状不在内容。
 - **不重新实现 quant-core 已有的确定型计算。** 时序动量、截面排名、
@@ -136,25 +141,30 @@ analysis_v2 的历史基准）意味着"距首次出现不满 60 个交易日不
 | 4 | `account/target.py` | 目标构建规则（仓位上限、行业约束、现金防守）；等权分配一般不用改 |
 | 5 | `account/liquidity.py` | 一般不用大改；ADV/波动率窗口、冷启动阈值在 config 里调，公式本身来自 quant-core |
 | 6 | `account/execute.py` | 补该市场的判据（ST、退市、融券可得性）——新股冷启动已经有了 |
-| 7 | `account/report.py` | 补 `exposures`、`capacity_cny`、`stress_loss_cny` |
+| 7 | `account/report.py` | 用当前完整 `AccountReport` 契约替换教学子集，补容量、压力、暴露、有效期、hash 和签名 |
 | 8 | `tests/` | **保留这四个测试**（守恒、未来函数、两个 quant-core 调用测试），按新数据源调整夹具 |
 | 9 | 新建 `docs/charter.md` | 冻结目标章程，见[共同框架](../../docs/profit_objectives/00_common_framework.md)第 2 节 |
 
-`ledger.py` 一般**不用改**——现金勾稽和 T+N 跟策略无关。要改的话，
-先想清楚为什么这个账户的账和别人不一样。
+`ledger.py` 的**模式**应保留：显式状态转移、不可变旧状态和守恒检查。但复制后必须逐项确认
+FIFO、T+N、费用归属、币种精度和公司行动是否适合该账户；这些是业务语义，不是所有现金账户
+天然相同的标准答案。样例只演示 Fill，不足以形成生产账本；进入 G5 前还必须实现可重放的
+`CashMovement` 与 `CorporateActionEvent`。
 
-## 5. 六条约定落在哪
+## 5. 基础约定落在哪
 
 对应[跨仓库共同约定](../../docs/architecture/repo-conventions.md)：
 
 | 约定 | 代码里的位置 |
 |---|---|
-| 1 时间戳五个名字 | `data.py:Bar.known_at`，测试 `test_every_bar_has_known_at_after_trade_date` |
+| 1 市场事实五类时点 | `data.py:Bar.known_at`，测试 `test_every_bar_has_known_at_after_trade_date` |
 | 2 只读 `known_at <= decision_at` | `data.py:visible_bars`，测试 `test_visible_bars_excludes_same_day_close` |
 | 3 钱用 `Decimal` 并量化 | `ledger.py:quantize`，全部金额字段 |
 | 4 账本独立 | `ledger.py:Ledger` 不含其他账户，`report.py` 是唯一对外接口 |
 | 5 成本假设集中 | `config.py:Costs`（含 ADV 分档表），`execute.py`/`liquidity.py` 只读不写死 |
 | 6 复制时标注来源 | 见下一节 |
+
+骨架不进行跨账户文件交换，因此没有演示约定 7–10 的标识版本、schema 演进、规范 hash 和签名。
+账户进入 G5 并生成 `AccountReport` 前必须补齐这些约定，不能把样例的缺省字段当作生产契约。
 
 `visible_bars` 是整个骨架最重要的一个函数。**所有下游计算都必须从它取数据**，
 绕过它就等于打开了未来函数，而且回测不会报错。

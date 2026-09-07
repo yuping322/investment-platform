@@ -51,7 +51,9 @@ def run_one_day(
     # 写在这里而不是藏进 target.py 的默认值——见 target.py 的说明。
     targets = top_n_equal_weight(ranked, top_n=config.top_n, min_score=0.5)
 
-    # 成交用当日 bar，但它不参与信号计算——信号只用 decision_at 之前的数据
+    # 理想化 MOC 模型：09:00 用前日数据生成目标，当日收盘 bar 决定成交价和
+    # 涨跌停状态，收盘后统一入账。它不参与信号计算。真实账户必须补充订单类型、
+    # fill_at、部分成交和拒单语义，不能把这里误读成开盘成交。
     today = {b.symbol: b for b in all_bars if b.trade_date == trade_date}
     if not today:
         return DayResult(trade_date, ledger, "当日无行情", 0)

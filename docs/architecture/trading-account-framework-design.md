@@ -1,14 +1,24 @@
-# 三类独立交易账户项目：精简框架层完整设计
+# CNY 现金股票与 ETF 生产账户参考设计
 
-> 状态：Accepted v1.1
+> 状态：Accepted v1.2
 >
-> 日期：2026-09-04
+> 生效日期：2026-09-05
 >
-> 适用项目：ETF 趋势与防守、低换手均值回归、盈利公告信息扩散
+> 所有者：`investment-platform` 账户架构维护者
+>
+> 取代：v1.1（2026-09-04）
+>
+> 适用阶段：完成 G4、获平台批准进入 G5 前向模拟的账户
+>
+> 本文不适用于普通策略研究。`research/<objective>/` 默认遵循
+> [小型策略研究项目规范](strategy-project-conventions.md)，只实现可用数据、目标权重、成本后
+> 回测和研究结论。不得因为本文列出某个模块或领域对象，就在研究阶段提前创建它。
 
 ## 1. 文档目的
 
-本文定义三个独立交易账户项目的最小完整框架。目标不是建设一个支持任意资产、任意频率、任意策略的通用量化平台，而是让每个项目围绕一种收益机制，形成可验证、可运行、可审计的端到端闭环：
+本文定义策略通过封存验证、准备进入前向模拟后所需的最小账户能力。目标不是建设一个支持任意
+资产、任意频率、任意策略的通用量化平台，而是让每个获准账户围绕一种收益机制形成可验证、
+可运行、可审计的端到端闭环：
 
 ```text
 原始数据 → 可交易数据 → 信号 → 目标持仓
@@ -16,12 +26,12 @@
          → 收益归因 → 每日订单 → 次日成交核对
 ```
 
-三个项目在代码层保持独立，在以下事实语义上保持兼容：
+下列三个示例项目在代码层保持独立，在以下事实语义上保持兼容：
 
 - 时间：什么时候产生、什么时候可知、什么时候决策、什么时候生效；
 - 标识：运行、快照、信号、目标、订单和成交的稳定 ID；
 - 单位：价格、金额、股数、百分比和基点；
-- 账本：成交是改变现金和持仓的唯一事实；
+- 账本：成交、现金变动和公司行动是改变现金或持仓的权威账户事件；
 - 产物：每一步的输入、输出、配置和哈希都能够重放；
 - 失败：数据或状态不确定时停止，不猜测、不补默认值。
 
@@ -29,24 +39,26 @@
 
 ## 2. 决策摘要
 
-### 2.1 三个项目
+### 2.1 三个示例项目
 
 | 项目 | 收益机制 | 交易频率 | 持仓模型 | 当前定位 |
 |---|---|---|---|---|
-| ETF 趋势与防守 | 跨资产趋势延续与现金防守 | 周频为主 | 目标权重快照 | 首个生产化项目 |
+| ETF 趋势与防守 | 跨资产趋势延续与现金防守 | 周频为主 | 目标权重快照 | 首个工程参考候选；当前证据不足以表示已准入 |
 | 低换手均值回归 | 低换手环境中的短期超跌修复 | 日频 | 多批次、固定期限持仓 | 主 Alpha 研究与生产候选 |
 | 盈利公告信息扩散 | 盈利信息被市场缓慢吸收 | 事件驱动/日频 | 事件批次、到期退出 | 先验证，后生产化 |
 
 ### 2.2 不建立共享业务运行时
 
-第一阶段不建立策略插件系统、服务总线、中心化业务编排或统一万能回测引擎。三个项目保持独立的收益机制和业务闭环；可以选择性依赖 `quant-core` 中已经被两个真实消费者证明相同的无业务、无状态技术机制。
+第一阶段不建立策略插件系统、服务总线、中心化业务编排或统一万能回测引擎。各项目保持独立的
+收益机制和业务闭环；确定型计算有独立正确性证据即可选择性依赖 `quant-core`，语义型计算须由
+两个真实业务消费者证明一致后才能下沉。
 
 推荐的兼容方式是：
 
 1. 在本文中冻结公共语义；
 2. 业务契约始终由业务项目拥有；`quant-core` 尚未实现的公共计算也先在业务项目本地实现；
 3. 跨项目只交换带版本号的 Parquet/JSON 产物；
-4. 两个项目稳定使用同一种实现后，才将其抽入 `quant-core`；
+4. 确定型计算按独立预期结果和差分测试下沉；语义型计算等两个项目稳定使用同一种语义后再下沉；
 5. 不抽取策略、数据商适配器、资产特有执行政策或业务风险规则；
 6. 共享核心不可读取账户状态、生产配置或具体策略身份。
 
@@ -108,9 +120,11 @@
 
 不围绕“以后可能有几十种实现”设计继承树。
 
-### 3.3 成交是账本唯一写入来源
+### 3.3 权威账户事件是账本唯一写入来源
 
-信号、目标持仓和订单都只是意图。只有成交 `Fill` 可以改变账户现金和持仓。
+信号、目标持仓和订单都只是意图。交易引起的变化只能来自 `Fill`；非交易变化只能来自经过验证、
+可重放的 `CashMovement` 或 `CorporateActionEvent`。三者统称权威账户事件，除此之外任何模块不得
+直接改写现金和持仓。
 
 禁止：
 
@@ -210,7 +224,7 @@ flowchart TD
 | `strategy` | 特征、资格条件、评分、信号 | 账户现金和成交 |
 | `portfolio` | 信号到完整目标持仓、组合约束 | 假设订单成交 |
 | `execution` | 目标差额、订单、模拟成交和成本 | 决定买什么 |
-| `ledger` | 应用实际/模拟成交，维护现金、持仓和 NAV | 生成信号 |
+| `ledger` | 应用成交、现金变动和公司行动，维护现金、持仓和 NAV | 生成信号 |
 | `attribution` | 模型与实际收益差异拆分 | 修改历史账本 |
 | `daily` | 每日编排、订单导出、成交导入和核对 | 保存隐藏状态 |
 | `artifacts` | 原子写入、哈希、清单、运行目录 | 业务决策 |
@@ -221,6 +235,7 @@ flowchart TD
 <repository>/
 ├── README.md
 ├── pyproject.toml
+├── uv.lock
 ├── configs/
 │   ├── production.yaml
 │   ├── execution.yaml
@@ -254,7 +269,7 @@ flowchart TD
 │   │   ├── tradability.py
 │   │   └── costs.py
 │   ├── ledger/
-│   │   ├── apply_fills.py
+│   │   ├── apply_events.py
 │   │   ├── valuation.py
 │   │   └── repository.py
 │   ├── attribution/
@@ -311,7 +326,11 @@ class RunContext:
     data_snapshot_id: str
     strategy_id: str
     strategy_version: str
+    code_commit: str
     config_hash: str
+    dependency_lock_hash: str
+    python_version: str
+    quant_core_version: str | None
 ```
 
 不变量：
@@ -394,9 +413,10 @@ next_vwap
 ```python
 @dataclass(frozen=True)
 class TargetPosition:
+    target_position_id: str
     instrument_id: str
     target_weight: float
-    signal_id: str
+    source_signal_ids: tuple[str, ...]
     cohort_id: str | None
     planned_exit_date: date | None
     reason_code: str
@@ -418,7 +438,9 @@ class TargetSnapshot:
 ```text
 所有 target_weight >= 0
 sum(target_weight) + cash_target_weight == 1
-同一 instrument_id 不重复
+ETF 等无批次账户中同一 instrument_id 不重复
+批次账户中 (instrument_id, cohort_id) 不重复，允许同一 instrument_id 属于多个 cohort
+每个 target_position_id 稳定且唯一
 相同输入产生相同 target_hash
 ```
 
@@ -433,11 +455,18 @@ class OrderIntent:
     planned_trade_date: date
     instrument_id: str
     side: Literal["buy", "sell"]
+    order_type: Literal["market", "limit", "vwap", "manual"]
+    limit_price_cny: Decimal | None
+    time_in_force: Literal["DAY", "IOC", "FOK"]
+    not_before: datetime
+    expires_at: datetime
+    max_price_deviation_bps: float
     requested_shares: int
     requested_notional_cny: Decimal
     reference_price_cny: Decimal
     previous_weight: float
     target_weight: float
+    source_target_position_ids: tuple[str, ...]
     reason_code: str
 
 
@@ -450,7 +479,9 @@ class OrderBatch:
     batch_hash: str
 ```
 
-订单规划器只能读取已经确认的账户快照。它不能更新账户状态。
+订单规划器先按 `instrument_id` 聚合多个 cohort 的目标权重，再产生一个可执行净订单，并在
+`source_target_position_ids` 中保留全部批次来源。它只能读取已经确认的账户快照，不能更新账户
+状态。
 
 ### 7.6 FillBatch
 
@@ -466,11 +497,17 @@ class Fill:
     fill_price_cny: Decimal
     commission_cny: Decimal
     tax_cny: Decimal
-    slippage_cny: Decimal
-    impact_cny: Decimal
-    status: Literal["FILLED", "PARTIAL", "REJECTED"]
-    reject_reason: str | None
+    exchange_fee_cny: Decimal
     source: Literal["simulator", "broker", "manual"]
+
+
+@dataclass(frozen=True)
+class OrderOutcome:
+    client_order_id: str
+    status: Literal["FILLED", "PARTIAL", "REJECTED", "CANCELLED", "EXPIRED"]
+    requested_shares: int
+    filled_shares: int
+    reason_code: str | None
 
 
 @dataclass(frozen=True)
@@ -478,9 +515,27 @@ class FillBatch:
     fill_batch_id: str
     order_batch_id: str
     fills: tuple[Fill, ...]
+    outcomes: tuple[OrderOutcome, ...]
     source_fingerprint: str
     batch_hash: str
 ```
+
+`Fill` 只保存真实或模拟的成交事实，`filled_shares` 必须大于零；拒绝、撤单和过期只出现在
+`OrderOutcome`，不得制造零数量“成交”。券商不会提供的滑点与冲击不是 Fill 字段，而是在成交后
+按冻结基准计算：
+
+```python
+@dataclass(frozen=True)
+class ExecutionAttribution:
+    fill_id: str
+    reference_price_cny: Decimal
+    slippage_cny: Decimal
+    impact_model_cny: Decimal
+    methodology_version: str
+```
+
+`slippage_cny` 用于解释目标组合与实际成交的差异，不作为额外现金费用再次从账本扣除；显式佣金、
+税费和交易所费用才进入现金恒等式。
 
 ### 7.7 PortfolioSnapshot
 
@@ -777,6 +832,7 @@ class ExecutionConfig:
 var/ledger/orders.parquet
 var/ledger/fills.parquet
 var/ledger/cash_movements.parquet
+var/ledger/corporate_actions.parquet
 var/ledger/position_lots.parquet
 var/ledger/daily_nav.parquet
 var/ledger/snapshots/<date>.json
@@ -784,12 +840,39 @@ var/ledger/snapshots/<date>.json
 
 历史记录只追加，不更新。修复通过冲正记录完成。
 
-### 13.2 应用成交
+### 13.2 应用账户事件
 
 ```python
-def apply_fills(
+@dataclass(frozen=True)
+class CashMovement:
+    movement_id: str
+    event_at: datetime
+    kind: Literal["DEPOSIT", "WITHDRAWAL", "DIVIDEND", "INTEREST", "TAX", "FEE", "REVERSAL"]
+    amount_cny: Decimal
+    source_fingerprint: str
+
+
+@dataclass(frozen=True)
+class CorporateActionEvent:
+    action_id: str
+    instrument_id: str
+    event_at: datetime
+    known_at: datetime
+    effective_from: datetime
+    action_type: Literal["CASH_DIVIDEND", "SPLIT", "MERGER", "RIGHTS", "SYMBOL_CHANGE", "DELISTING"]
+    terms_version: str
+    source_fingerprint: str
+```
+
+公司行动的具体条款按版本化 payload 保存；应用器必须有逐类型守恒测试。外部注资、提款、分红、
+利息、税费和冲正进入 `CashMovement`，不得伪造为成交。
+
+```python
+def apply_events(
     previous: PortfolioSnapshot,
     fills: FillBatch,
+    cash_movements: tuple[CashMovement, ...],
+    corporate_actions: tuple[CorporateActionEvent, ...],
     close_prices: PriceSnapshot,
 ) -> PortfolioSnapshot:
     ...
@@ -800,6 +883,7 @@ def apply_fills(
 ```text
 期末现金
 = 期初现金
++ 净 CashMovement
 - 买入成交额
 + 卖出成交额
 - 佣金
@@ -979,7 +1063,9 @@ stateDiagram-v2
 RESEARCH → VALIDATED → PAPER → ACTIVE → PAUSED → RETIRED
 ```
 
-状态转换使用明确的人工决策和冻结证据，不由策略自己批准。
+状态转换使用平台基于冻结证据签发的 `AdmissionDecision`，不由策略或账户自己批准。账户可以
+缓存当前决定用于显示和 fail-closed 校验，但缓存不是权威来源；决定的签名、有效期或策略版本
+不匹配时，账户不得增加风险。对象契约见[跨账户资本协调与组合发布](portfolio-coordination.md)。
 
 研究阶段、证据等级和项目状态是三条相关但不互相替代的轴。状态转换采用以下最低要求：
 
@@ -991,6 +1077,9 @@ RESEARCH → VALIDATED → PAPER → ACTIVE → PAUSED → RETIRED
 | `ACTIVE` | G6–G7 | 进入时至少 E5；真实小额证据通过后为 E6 |
 | `PAUSED` | 任意阶段人工暂停 | 保留暂停前等级并记录原因 |
 | `RETIRED` | 永久停止 | 保留最终等级和停止证据 |
+
+表中等级是平台决定的最低要求，不授权账户自行把观察结果写成正式 E 等级。`PAPER` 只接受模拟
+名义额度；`ACTIVE` 才可能接受真实资本额度。
 
 `quant-core` 不拥有业务生命周期或能力发布等级；账户状态不依赖 core 的版本标签。
 
@@ -1013,10 +1102,17 @@ var/runs/run_id=<run_id>/
 ├── portfolio_snapshot.json
 ├── daily_nav.parquet
 ├── attribution.parquet
+├── metrics.json
+├── period_board.csv
+├── cost_board.csv
+├── decision.md
 └── run_manifest.json
 ```
 
-`run_manifest.json` 记录所有产物的路径、schema 版本、行数和 SHA-256。写入采用：
+`run_manifest.json` 必须记录运行 ID、代码 commit、配置 hash、数据快照 ID 与版本、Python 版本、
+依赖锁文件 hash、`quant-core` 版本（未使用时为 `null`），以及所有产物的路径、schema 版本、
+行数和 SHA-256。它与 `context.json` 的重复字段必须完全一致；任一环境字段缺失时，该运行不能
+登记为正式证据。写入采用：
 
 1. 临时文件；
 2. flush/fsync；
@@ -1250,6 +1346,10 @@ dependencies = [
 ]
 ```
 
+上述范围只表达可接受的依赖约束，不是可重放环境。每个生产账户必须提交 `uv.lock`（或等价的
+逐平台精确锁文件），并把锁文件 hash、Python 版本和解析平台写入运行清单；CI 与生产只能从该
+锁文件安装。
+
 均值回归和信息扩散的研究环境可以增加：
 
 ```toml
@@ -1271,7 +1371,10 @@ dev = ["pytest>=8", "ruff>=0.6", "pyright>=1.1"]
 - `etf-strategy-admission`；
 - `strategy_v9_ensemble`。
 
-只有满足两个真实消费者准入规则后，才可以选择性依赖 `quant-core` 的纯时间序列、风险、组合、执行或会计计算。业务标识、金额 schema、artifact、hash、replay、账本持久化、对账和三模式编排仍由业务项目拥有。使用边界见 [quant-core 使用边界、准入与迁移](quant-core-boundary.md)。
+只有满足分档准入规则后，才可以选择性依赖 `quant-core` 的纯时间序列、风险、组合、执行或会计
+计算：确定型计算需要独立正确性证据，语义型计算需要两个真实消费者。业务标识、金额 schema、
+artifact、hash、replay、账本持久化、对账和三模式编排仍由业务项目拥有。使用边界见
+[quant-core 使用边界、准入与迁移](quant-core-boundary.md)。
 
 现有代码作为审查和移植来源：
 
@@ -1481,7 +1584,7 @@ ETF 项目通过完整验收后，使用其语义而不是直接依赖其代码�
 - 回测可从数据快照完整重放；
 - 同输入产生同输出和哈希；
 - 每日运行不会联网读取不稳定数据；
-- 账本可从 Fill 重建；
+- 账本可从全部权威账户事件（Fill、CashMovement、CorporateActionEvent）重建；
 - 三种模式等价测试通过；
 - 数据或核对失败时不会生成订单。
 
@@ -1534,7 +1637,7 @@ ETF 项目通过完整验收后，使用其语义而不是直接依赖其代码�
 1. 每个项目只有一种收益机制和一个生产策略；
 2. 公共的是事实语义，不是共享运行时；
 3. 信号、目标、订单、成交和账本严格分离；
-4. 只有成交能改变账户；
+4. 只有可重放的 Fill、CashMovement 和 CorporateActionEvent 能改变账户；
 5. PIT、T+1、容量、成本和核对属于最小实现，不属于高级功能；
 6. ETF 先形成参考闭环，股票项目复制语义但独立实现；
 7. 信息扩散先验证数据和收益，未通过前不生产化；

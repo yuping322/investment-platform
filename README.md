@@ -1,41 +1,96 @@
 # investment-platform
 
-`investment-platform` 保存投资业务目标、账户边界、研究准入规则和整体架构决策。
+> 状态：Accepted v1.1
+>
+> 生效日期：2026-09-05
+>
+> 所有者：`investment-platform` 维护者
+>
+> 取代：2026-09-04 前未版本化的首页规则
 
-它不是策略运行时，也不把不同收益机制重新组合成一个大系统。每个收益机制是一个**端到端的独立业务仓库**——自己取数、出信号、下单、记账、出报告；无业务、无状态的技术机制下沉到 `quant-core`。
+`investment-platform` 是投资研究工作区：保存候选收益目标、研究项目、证据评估、账户边界和
+组合决策。日常工作的默认单位不是“平台功能”，而是一个小型、可证伪的策略研究项目。
 
-## 分层
+## 默认工作方式
 
 ```text
-investment-platform              业务目标、证据等级、账户组合与生命周期
-        │
-        ├── etf-trend-account    ETF 趋势与现金防守（端到端：数据→信号→成交→账本→报告）
-        ├── mean-reversion-*     低换手均值回归（同上，与其他仓库零依赖）
-        └── event-alpha-*        单一公开信息事件（同上）
-                 │
-                 ▼
-quant-core                       无策略名、无账户政策、无生产状态的技术机制
+一个收益假设
+    -> research/<objective>/
+    -> 可用数据 -> 目标权重 -> 成本后回测 -> 研究结论
+    -> 证据足够后，才进入 paper/live 账户化
 ```
 
-依赖只能由业务项目指向 `quant-core`。业务仓库之间零依赖，也不 import `investment-platform`——本仓库提供判据和额度，不提供代码。
+研究项目共享接口语义和模块依赖，但不依赖公共业务框架。`quant-core` 提供无 I/O、无策略身份的
+计算函数；本仓库负责数据可用性、策略假设、执行假设和证据结论。
 
-`quant-core` 是无状态算法零件箱，引用一个函数不带来框架负担。准入分两档：确定型计算（指标、绩效统计、因子评价、截面算子、组合权重）现在即可下沉；语义型计算（账本口径、成交判据、成本口径）等两个业务仓库各自实现后再下沉。见[跨仓库共同约定](docs/architecture/repo-conventions.md)。
+## 研究项目
+
+新的股票策略默认放在 `research/<objective>/`。一个目录只验证一种收益机制，推荐从以下最小
+形态开始：
+
+```text
+research/<objective>/
+├── README.md       目标、假设、数据和停止条件
+├── config.yaml     本轮冻结参数与成本假设
+├── data.py         读取、规范化和 PIT
+├── strategy.py     可用数据到目标权重
+├── backtest.py     执行、成本、收益和净值
+├── run.py          直线组合
+└── tests/          PIT、时点和关键计算
+```
+
+这是职责参考，不是目录配额。逻辑足够小时可以合并文件；不得为完整感补建空层、公共基类、
+注册表或工作流。
+
+完整约定见[小型策略研究项目规范](docs/architecture/strategy-project-conventions.md)。
+
+## 与 quant-core 的关系
+
+```text
+investment-platform/research     数据语义、策略目标、成本假设、证据
+              |
+              v
+quant-core                       无状态、可独立测试的计算零件
+```
+
+研究代码直接调用所需的 core 函数，不增加本地 Service 或 Adapter 包装。业务含义不清楚、只有
+当前策略使用的计算先留在研究目录；真正稳定的公共计算再按
+[quant-core 边界](docs/architecture/quant-core-boundary.md)处理。
 
 ## 文档入口
 
+- [小型策略研究项目规范](docs/architecture/strategy-project-conventions.md)
+- [共同研究、准入与生产框架](docs/profit_objectives/00_common_framework.md)
 - [可盈利目标目录](docs/profit_objectives/README.md)
 - [十二类目标的当前证据复核](docs/assessments/profit-objectives-review.md)
-- [三类账户精简框架设计](docs/architecture/trading-account-framework-design.md)
-- [quant-core 使用边界、准入与迁移](docs/architecture/quant-core-boundary.md)
-- [跨账户资本协调与组合发布](docs/architecture/portfolio-coordination.md)
+- [quant-core 使用边界](docs/architecture/quant-core-boundary.md)
 - [跨仓库共同约定](docs/architecture/repo-conventions.md)
-- [账户骨架：端到端可运行样例，供复制](templates/account-skeleton/README.md)
-- [系统全景：层次、所有权与资产处置](docs/architecture/system-landscape.md)
+- [生产账户参考设计](docs/architecture/trading-account-framework-design.md)
+- [跨账户资本协调与组合发布](docs/architecture/portfolio-coordination.md)
+- [系统全景](docs/architecture/system-landscape.md)
 
-## 当前原则
+## 原则
 
-1. 一个收益机制对应一个端到端的独立业务仓库和一份独立账本。
-2. 候选目标不是实现承诺；证据不足时只做数据审计或最小证伪。
-3. 共享技术能力必须无业务、无状态、确定性、可独立测试。
-4. 语义由业务决定的能力，没有第二个真实消费者不抽取；正确性由数学决定的计算不受此限。
-5. `investment-platform` 只协调目标和资本，不接管各账户内部信号、订单、成交和账本。
+1. 一个研究项目只回答一个收益机制。
+2. PIT、执行时点、成本和样本外证据从第一版就显式存在。
+3. 同一业务判断只写一次；内部数据流保持线性。
+4. 研究阶段只产出目标权重和成本后结果，不提前实现生产账户设施。
+5. 候选目标不是生产承诺；通过 G4、获准进入 G5 后才建立订单、成交、账本与每日运行。
+6. 规范通过项目文档和 `AGENTS.md` 影响开发，不作为运行时依赖进入策略代码。
+
+## 文档权威顺序
+
+同一问题出现不同表述时，按以下顺序解释；低位文档不得静默覆盖高位文档：
+
+1. [共同研究、准入与生产框架](docs/profit_objectives/00_common_framework.md)定义 G0–G7、E0–E6 和业务准入门槛；
+2. [quant-core 使用边界](docs/architecture/quant-core-boundary.md)定义 core 的能力准入；
+3. [跨仓库共同约定](docs/architecture/repo-conventions.md)定义跨仓库契约；
+4. [小型策略研究项目规范](docs/architecture/strategy-project-conventions.md)约束 G0–G4 研究代码；
+5. [生产账户参考设计](docs/architecture/trading-account-framework-design.md)约束获准进入 G5 的 CNY 现金股票/ETF 账户；
+6. [跨账户资本协调与组合发布](docs/architecture/portfolio-coordination.md)定义平台侧准入决定与资本发布；
+7. [系统全景](docs/architecture/system-landscape.md)定义现有资产的层次、所有权和处置决定；
+8. 目标文档定义候选机制，不保存可变化的当前证据等级；[证据复核](docs/assessments/profit-objectives-review.md)是带来源的证据快照。
+
+`Accepted` 文档是当前规范，`Draft` 只提供建议，不产生约束。Accepted 文档发生语义变化时必须
+提升文档版本、记录日期并同步所有低位引用；被替代的规则要明确写出 supersedes 关系，不能只在
+另一份文档中留下不同说法。
