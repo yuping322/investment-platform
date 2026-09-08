@@ -16,6 +16,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.11"]
+real-data = ["akshare>=1.18.21", "tushare>=1.4.29", "pyarrow>=15"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["research"]

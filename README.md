@@ -86,6 +86,22 @@ python scripts/run_research_smoke.py
 每个项目的首轮 `STOP` 或 `CONTINUE` 只针对本地确定性夹具；真实数据、样本外、容量和前向证据仍需
 按各项目的 `decision.md` 逐项补齐。
 
+### 真实数据运行
+
+真实数据入口是[run_research_real.py](/Users/yuping/Downloads/git/investment-platform/scripts/run_research_real.py)，
+默认使用 AKShare，并将原始结果缓存到 `data/real_cache/`（该目录不入库）：
+
+```bash
+uv pip install -e ".[real-data]"
+set -a; source /path/to/analysis_v2/.env; set +a
+python scripts/run_research_real.py --all
+```
+
+Token 只从环境变量读取；当前 Tushare Token 若不可用会明确报错，真实运行默认不依赖它。各项目的
+真实数据窗口、数据覆盖和仍需人工复核的假设见运行输出；特别是 08 使用指数归一化的 NAV 代理，
+12 使用期权收盘价反推隐含波动率，09 只使用供应商当前可提供的分钟窗口，这些结果不能直接视为生产级
+交易证据。
+
 ## 原则
 
 1. 一个研究项目只回答一个收益机制。

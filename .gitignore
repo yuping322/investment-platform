@@ -9,4 +9,5 @@ dist/
 build/
 var/
 artifacts/
+data/real_cache/
 *.egg-info/
