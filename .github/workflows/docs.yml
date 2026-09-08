@@ -37,6 +37,8 @@ jobs:
           python-version: "3.11"
       - run: pip install -e ".[dev]"
       - run: python scripts/check_research_projects.py
+      - run: python scripts/check_research_invariants.py
       - run: ruff check research scripts pyproject.toml
+      - run: mypy research scripts --ignore-missing-imports
       - run: pytest -q research
       - run: python scripts/run_research_smoke.py

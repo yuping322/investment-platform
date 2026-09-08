@@ -102,11 +102,11 @@ def main() -> int:
                 )
 
     for relative in NORMATIVE_DOCUMENTS:
-        text = contents.get(ROOT / relative)
-        if text is None:
+        normative_text = contents.get(ROOT / relative)
+        if normative_text is None:
             errors.append(f"{relative}: missing normative document")
             continue
-        header = "\n".join(text.splitlines()[:14])
+        header = "\n".join(normative_text.splitlines()[:14])
         if not ACCEPTED.search(header):
             errors.append(f"{relative}: Accepted status must include MAJOR.MINOR version")
         if "> 生效日期：" not in header:

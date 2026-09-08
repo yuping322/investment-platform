@@ -33,6 +33,9 @@ def prepare_data(raw: pd.DataFrame) -> pd.DataFrame:
     frame["known_at"] = pd.to_datetime(frame["known_at"])
     if frame["known_at"].dt.tz is None:
         frame["known_at"] = frame["known_at"].dt.tz_localize("Asia/Shanghai")
+    trade_day = frame["trade_date"].dt.tz_localize("Asia/Shanghai")
+    if (frame["known_at"].dt.tz_convert("Asia/Shanghai") < trade_day).any():
+        raise ValueError("known_at cannot precede trade_date")
     if (frame["ask"] < frame["bid"]).any() or (frame["margin"] <= 0).any():
         raise ValueError("invalid option quote or margin")
     return frame.sort_values("trade_date").reset_index(drop=True)

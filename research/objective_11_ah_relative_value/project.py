@@ -26,25 +26,40 @@ def prepare_data(raw: pd.DataFrame) -> pd.DataFrame:
     frame["known_at"] = pd.to_datetime(frame["known_at"])
     if frame["known_at"].dt.tz is None:
         frame["known_at"] = frame["known_at"].dt.tz_localize("Asia/Shanghai")
+    trade_day = frame["trade_date"].dt.tz_localize("Asia/Shanghai")
+    if (frame["known_at"].dt.tz_convert("Asia/Shanghai") < trade_day).any():
+        raise ValueError("known_at cannot precede trade_date")
     frame["adjusted_h"] = frame["h_price"] * frame["fx"] * (1 - frame["dividend_tax"])
     frame["spread"] = frame["a_price"] / frame["adjusted_h"] - 1
     return frame.sort_values(["trade_date", "pair"]).reset_index(drop=True)
 
 
 def generate_targets(prepared: pd.DataFrame, *, window: int = 20, threshold: float = 0.02) -> pd.DataFrame:
-    rows = []
+    pair_signals: dict[str, dict[pd.Timestamp, float]] = {}
     for pair, group in prepared.groupby("pair", sort=True):
         group = group.set_index("trade_date").sort_index()
         mean = group["spread"].rolling(window).mean()
         std = group["spread"].rolling(window).std()
         z = (group["spread"] - mean) / std
         dates = list(group.index)
-        for i, date in enumerate(dates[:-1]):
-            signal = 0.0 if pd.isna(z.loc[date]) or abs(group.loc[date, "spread"] - mean.loc[date]) < threshold or not group.loc[date, "borrow_available"] else (-0.2 if z.loc[date] > 0 else 0.2)
+        pair_signals[pair] = {
+            date: 0.0
+            if pd.isna(z.loc[date])
+            or abs(group.loc[date, "spread"] - mean.loc[date]) < threshold
+            or not group.loc[date, "borrow_available"]
+            else (-0.2 if z.loc[date] > 0 else 0.2)
+            for date in dates[:-1]
+        }
+    rows = []
+    all_dates = sorted(prepared["trade_date"].unique())
+    for i, date in enumerate(all_dates[:-1]):
+        for pair in sorted(pair_signals):
+            signal = pair_signals[pair].get(date, 0.0)
             rows.extend([
-                {"decision_at": date, "effective_from": dates[i + 1], "instrument_id": f"{pair}.A", "target_weight": signal},
-                {"decision_at": date, "effective_from": dates[i + 1], "instrument_id": f"{pair}.H", "target_weight": -signal},
+                {"decision_at": date, "effective_from": all_dates[i + 1], "instrument_id": f"{pair}.A", "target_weight": signal},
+                {"decision_at": date, "effective_from": all_dates[i + 1], "instrument_id": f"{pair}.H", "target_weight": -signal},
             ])
+        rows.append({"decision_at": date, "effective_from": all_dates[i + 1], "instrument_id": "CASH.CNY", "target_weight": 1.0})
     return pd.DataFrame(rows)
 
 

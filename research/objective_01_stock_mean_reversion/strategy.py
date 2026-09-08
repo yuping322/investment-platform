@@ -10,9 +10,10 @@ def generate_targets(
 ) -> pd.DataFrame:
     prices = prepared.pivot(index="trade_date", columns="instrument_id", values="close").sort_index()
     turnover = prepared.pivot(index="trade_date", columns="instrument_id", values="turnover").reindex(prices.index)
+    st = prepared.pivot(index="trade_date", columns="instrument_id", values="st").reindex(prices.index).fillna(True)
     # A more negative bias is the candidate signal; eligibility is decided here once.
     signal = -prices.apply(lambda series: bias(series, window=window))
-    signal = signal.where(turnover <= max_turnover)
+    signal = signal.where((turnover <= max_turnover) & ~st)
     ranks = cross_rank(signal)
     sessions = list(prices.index)
     rows: list[dict[str, object]] = []
