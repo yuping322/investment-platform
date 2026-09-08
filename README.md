@@ -95,11 +95,13 @@ python scripts/run_research_smoke.py
 uv pip install -e ".[real-data]"
 set -a; source /path/to/analysis_v2/.env; set +a
 python scripts/run_research_real.py --all
+# 生产准入审计：08–12 缺少生产级数据时 fail-closed
+python scripts/run_research_real.py --all --strict-production
 ```
 
 Token 只从环境变量读取；当前 Tushare Token 若不可用会明确报错，真实运行默认不依赖它。各项目的
-真实数据窗口、数据覆盖和仍需人工复核的假设见运行输出；特别是 08 使用指数归一化的 NAV 代理，
-12 使用期权收盘价反推隐含波动率，09 只使用供应商当前可提供的分钟窗口，这些结果不能直接视为生产级
+真实数据窗口、数据覆盖和仍需人工复核的假设见运行输出；08 已使用历史 ETF 单位 NAV，
+12 仍使用期权收盘价反推隐含波动率，09 只使用供应商当前可提供的分钟窗口，这些结果不能直接视为生产级
 交易证据。
 
 ## 原则

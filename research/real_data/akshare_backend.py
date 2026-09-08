@@ -217,6 +217,41 @@ def _etf(code: str) -> pd.DataFrame:
     return _cached("etf-daily", lambda: ak.fund_etf_hist_sina(symbol=f"{exchange}{code}"), symbol=code)
 
 
+def _fund_nav_history(code: str, start: str, end: str) -> pd.DataFrame:
+    """Read historical ETF NAV/申赎 status from Eastmoney's public endpoint.
+
+    AKShare's wrapper currently assumes a fixed response width; the upstream
+    endpoint has added fields, so parsing it here keeps the adapter robust while
+    retaining the provider's actual historical NAV and status fields.
+    """
+    import requests
+
+    def fetch() -> pd.DataFrame:
+        base = "https://api.fund.eastmoney.com/f10/lsjz"
+        headers = {"User-Agent": "Mozilla/5.0", "Referer": f"https://fundf10.eastmoney.com/jjjz_{code}.html"}
+        params: dict[str, str | int] = {"fundCode": code, "pageIndex": 1, "pageSize": 100, "startDate": f"{start[:4]}-{start[4:6]}-{start[6:]}", "endDate": f"{end[:4]}-{end[4:6]}-{end[6:]}", "_": int(time.time() * 1000)}
+        first = requests.get(base, params=params, headers=headers, timeout=30).json()
+        total = int(first.get("TotalCount") or 0)
+        page_size = int(first.get("PageSize") or 20)
+        pages = max(1, math.ceil(total / page_size))
+        rows: list[dict[str, object]] = []
+        for page in range(1, pages + 1):
+            params["pageIndex"] = page
+            payload = first if page == 1 else requests.get(base, params=params, headers=headers, timeout=30).json()
+            rows.extend(payload.get("Data", {}).get("LSJZList", []))
+        frame = pd.DataFrame(rows)
+        if frame.empty:
+            raise ValueError(f"基金 {code} 没有历史 NAV")
+        return pd.DataFrame({
+            "nav_date": pd.to_datetime(frame["FSRQ"]).dt.normalize(),
+            "nav": pd.to_numeric(frame["DWJZ"], errors="coerce"),
+            "subscription_status": frame.get("SGZT", "").astype(str),
+            "redemption_status": frame.get("SHZT", "").astype(str),
+        }).dropna(subset=["nav"]).drop_duplicates("nav_date")
+
+    return _cached("fund-nav", fetch, code=code, start=start, end=end)
+
+
 def etf_panel(start: str = DEFAULT_START, end: str = DEFAULT_END) -> pd.DataFrame:
     output: list[pd.DataFrame] = []
     for code in ETF_CODES:
@@ -265,29 +300,27 @@ def industry_regime(start: str = DEFAULT_START, end: str = DEFAULT_END) -> pd.Da
 
 
 def fund_discount(start: str = DEFAULT_START, end: str = DEFAULT_END) -> pd.DataFrame:
-    # ETF closing price is real exchange data.  The index close is used as a
-    # split-adjusted NAV proxy; the limitation is recorded in the run report.
+    # Both legs are real: exchange close and historical ETF unit NAV.  NAV is
+    # shifted to the next trading day because the source publishes it after the
+    # NAV date's close.
     etf = _etf("510300")
-    idx = _cached("index-daily", lambda: _ak().stock_zh_index_daily(symbol="sh000300"), symbol="sh000300")
     dates = pd.to_datetime(etf["date"]).dt.normalize()
     etf = etf.assign(trade_date=dates).set_index("trade_date")
-    idx_dates = pd.to_datetime(idx["date"]).dt.normalize()
-    index_close = pd.Series(pd.to_numeric(idx["close"]).to_numpy(), index=idx_dates)
-    frame = etf.loc[etf.index.to_series().between(pd.to_datetime(start), pd.to_datetime(end))].copy()
-    frame["index_close"] = frame.index.map(index_close)
-    frame = frame.dropna(subset=["open", "close", "index_close"])
-    # Normalize the index to the ETF's first observed price so the spread is
-    # a genuine relative-price series rather than an arbitrary level ratio.
-    frame["nav"] = frame["index_close"] / frame["index_close"].iloc[0] * frame["close"].iloc[0]
-    trade_dates = pd.Series(frame.index.to_numpy())
-    return pd.DataFrame({"trade_date": trade_dates, "open": frame["open"].to_numpy(), "close": frame["close"].to_numpy(), "nav": frame["nav"].to_numpy(), "nav_known_at": _known(trade_dates, hour=8).to_numpy(), "redemption_available": True})
+    nav = _fund_nav_history("510300", start, end)
+    nav["trade_date"] = nav["nav_date"].shift(-1)
+    frame = etf.reset_index().merge(nav, on="trade_date", how="inner")
+    frame = frame[frame["trade_date"].between(pd.to_datetime(start), pd.to_datetime(end))].dropna(subset=["open", "close", "nav"])
+    trade_dates = pd.Series(frame["trade_date"].to_numpy())
+    available = ~frame["redemption_status"].str.contains("暂停|关闭", na=False)
+    return pd.DataFrame({"trade_date": trade_dates, "open": frame["open"].to_numpy(), "close": frame["close"].to_numpy(), "nav": frame["nav"].to_numpy(), "nav_known_at": _known(trade_dates, hour=8).to_numpy(), "redemption_available": available.to_numpy()})
 
 
 def intraday_seasonality() -> pd.DataFrame:
     ak = _ak()
-    raw = _cached("intraday", lambda: ak.stock_zh_a_hist_min_em(symbol="000001", period="5", start_date="2026-09-07 09:30:00", end_date="2026-09-08 15:00:00", adjust=""), symbol="000001", period="5")
-    timestamps = pd.to_datetime(raw["时间"]).dt.tz_localize("Asia/Shanghai")
-    frame = pd.DataFrame({"timestamp": timestamps, "open": pd.to_numeric(raw["开盘"]), "close": pd.to_numeric(raw["收盘"]), "amount": pd.to_numeric(raw["成交额"])})
+    raw = _cached("intraday", lambda: ak.stock_zh_a_minute(symbol="sz000001", period="5", adjust=""), symbol="sz000001", period="5")
+    timestamps = pd.to_datetime(raw["day"]).dt.tz_localize("Asia/Shanghai")
+    close = pd.to_numeric(raw["close"])
+    frame = pd.DataFrame({"timestamp": timestamps, "open": pd.to_numeric(raw["open"]), "close": close, "amount": pd.to_numeric(raw["volume"]) * close})
     frame["session"] = frame["timestamp"].dt.normalize()
     frame["bar"] = frame.groupby("session").cumcount()
     return frame[["session", "timestamp", "bar", "open", "close", "amount"]]

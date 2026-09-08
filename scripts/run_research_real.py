@@ -144,11 +144,18 @@ LIMITATIONS = {
     "05": "跨资产使用真实 ETF 价格作为可交易代理，乘数/保证金为研究配置。",
     "06": "使用真实 ETF 日线；动态成分和停牌状态尚未回溯。",
     "07": "行业指数价格来自同花顺接口，breadth 是指数自身滚动方向代理。",
-    "08": "NAV 是沪深300指数按首日比例归一化的代理，不是历史 IOPV/申赎 NAV。",
-    "09": "AKShare 当前只返回可用的短窗口 5 分钟行情，不足以做长期样本外结论。",
+    "08": "已使用历史 ETF 单位 NAV 与场内价格；申赎状态来自基金历史接口，仍未模拟申赎到账和失败路径。",
+    "09": "当前分钟接口约覆盖最近42个交易日，尚不足以做长期样本外结论。",
     "10": "公告使用 AKShare 当日公告汇总；公告强度由公告数量派生。",
-    "11": "港股/汇率为真实历史行情；借券可得性和股息税是显式研究假设。",
+    "11": "港股/汇率为真实历史行情；AKShare没有历史借券可得性/费率，当前借券可得性是显式假设。",
     "12": "期权收盘价真实；历史 bid/ask 由收盘价加减1%构造，IV/Greeks 为模型反推，仍是MVP代理。",
+}
+STRICT_BLOCKERS = {
+    "08": "尚未模拟申赎冻结、到账、失败和真实 IOPV 执行路径。",
+    "09": "分钟样本不足完整历史和多重检验要求。",
+    "10": "公告接口缺少逐条可得时间和公告去重审计字段。",
+    "11": "缺少历史港股借券可得性、借券费率和召回事件。",
+    "12": "缺少历史 bid/ask、完整期权链、保证金和行权结算。",
 }
 
 
@@ -195,6 +202,7 @@ def main() -> int:
     parser.add_argument("--all", action="store_true", help="run all twelve objectives")
     parser.add_argument("--start", default="20240101")
     parser.add_argument("--end", default="20241231")
+    parser.add_argument("--strict-production", action="store_true", help="对08–12的生产级缺口 fail-closed")
     args = parser.parse_args()
     labels = [f"{int(value):02d}" for value in args.objectives.split(",")] if not args.all else [f"{i:02d}" for i in range(1, 13)]
     report: dict[str, Any] = {"provider": "akshare", "results": {}}
@@ -204,7 +212,11 @@ def main() -> int:
         try:
             prepared = _prepare(label, start, end)
             result = RUNNERS[label](prepared)
-            report["results"][label] = {"status": "passed_with_assumptions", "start": start, "end": end, "data_rows": int(len(prepared)), "summary": _summary(result), "limitations": LIMITATIONS[label], "elapsed_seconds": round(time.monotonic() - started, 2)}
+            status = "blocked_production_requirements" if args.strict_production and label in STRICT_BLOCKERS else "passed_with_assumptions"
+            item: dict[str, Any] = {"status": status, "start": start, "end": end, "data_rows": int(len(prepared)), "summary": _summary(result), "limitations": LIMITATIONS[label], "elapsed_seconds": round(time.monotonic() - started, 2)}
+            if status == "blocked_production_requirements":
+                item["blocker"] = STRICT_BLOCKERS[label]
+            report["results"][label] = item
         except Exception as exc:  # keep all twelve outcomes visible in one run
             report["results"][label] = {"status": "failed", "start": start, "end": end, "error": f"{type(exc).__name__}: {exc}", "elapsed_seconds": round(time.monotonic() - started, 2)}
     print(json.dumps(report, ensure_ascii=False, indent=2, default=str))
