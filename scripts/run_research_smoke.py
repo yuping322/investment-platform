@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import importlib
+import sys
 
 
 PROJECTS = [
@@ -23,7 +24,12 @@ PROJECTS = [
 def main() -> int:
     for module_name in PROJECTS:
         print(f"\n=== {module_name} ===")
-        importlib.import_module(module_name).main()
+        previous_argv = sys.argv
+        sys.argv = [module_name, "--fixture"]
+        try:
+            importlib.import_module(module_name).main()
+        finally:
+            sys.argv = previous_argv
     return 0
 
 

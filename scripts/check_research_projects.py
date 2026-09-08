@@ -1,7 +1,6 @@
 """Static smoke checks for the twelve research projects.
 
-This checks repository organization only.  It does not impose a runtime
-business schema on individual projects.
+This checks repository organization and the real-data entrypoint contract.
 """
 from __future__ import annotations
 
@@ -36,6 +35,14 @@ def main() -> int:
     ]
     if missing:
         raise SystemExit(f"missing project charters: {', '.join(missing)}")
+    real_entrypoint_missing = [
+        name
+        for name in EXPECTED
+        if "load_objective_data" not in (RESEARCH / name / "run.py").read_text(encoding="utf-8")
+        or "parse_objective_args" not in (RESEARCH / name / "run.py").read_text(encoding="utf-8")
+    ]
+    if real_entrypoint_missing:
+        raise SystemExit(f"run.py must expose real data entrypoint: {', '.join(real_entrypoint_missing)}")
     print(f"research project charters: {len(EXPECTED)}")
     return 0
 

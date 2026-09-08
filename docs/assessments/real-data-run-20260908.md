@@ -2,7 +2,8 @@
 
 ## 运行口径
 
-入口：`scripts/run_research_real.py --all`；默认 provider 为 AKShare，结果使用本地 parquet 缓存。
+入口：`scripts/run_research_real.py --all`，以及每个 `research/objective_*/run.py`（默认 real，
+只有显式 `--fixture` 才使用确定性数据）；默认 provider 为 AKShare，结果使用本地 parquet 缓存。
 Tushare Token 从 `analysis_v2/.env` 读取过，但接口返回 Token 无效，因此本次没有把 Tushare 当作证据源。
 
 “通过”只表示真实数据已经进入现有数据契约、目标生成和成本后回测；`passed_with_assumptions` 不等于生产准入。

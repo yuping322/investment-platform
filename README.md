@@ -99,6 +99,13 @@ python scripts/run_research_real.py --all
 python scripts/run_research_real.py --all --strict-production
 ```
 
+每个项目自己的 `run.py` 也默认使用真实数据；确定性数据只能显式指定：
+
+```bash
+python -m research.objective_01_stock_mean_reversion.run
+python -m research.objective_01_stock_mean_reversion.run --fixture
+```
+
 Token 只从环境变量读取；当前 Tushare Token 若不可用会明确报错，真实运行默认不依赖它。各项目的
 真实数据窗口、数据覆盖和仍需人工复核的假设见运行输出；08 已使用历史 ETF 单位 NAV，
 12 仍使用期权收盘价反推隐含波动率，09 只使用供应商当前可提供的分钟窗口，这些结果不能直接视为生产级
