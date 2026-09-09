@@ -1,8 +1,8 @@
 # 十二类盈利目标的当前证据复核
 
-> 状态：Evidence snapshot v1.1（非准入决定）
+> 状态：Evidence snapshot v1.2（非准入决定）
 >
-> 截止日期：2026-09-05
+> 截止日期：2026-09-09
 >
 > 所有者：`investment-platform` 研究治理维护者
 >
@@ -22,7 +22,7 @@
 
 | 目标 | 观察等级与结论 | 来源引用 | 治理状态 | 数据/权限成熟度 | 建议 |
 |---|---|---|---|---|---|
-| 01 股票低换手均值回归 | O-E2：修正同日污染后，低换手组均线偏离 IC 跨年同向；尚无完整策略 P&L | EV-01 | NOT_REGISTERED | 较高 | 主 Alpha 槽位，先完成真实成本策略验证 |
+| 01 股票低换手均值回归 | O-E2：修正同日污染后，低换手组均线偏离 IC 跨年同向；**仍无完整策略 P&L**（EV-13 的执行链路已跑通，但只在合成行情上，不产出收益结论） | EV-01、EV-13 | NOT_REGISTERED | 较高 | 主 Alpha 槽位。执行侧不再是缺口——T+1、涨跌停、停牌、分红送转、退市和真实费用的完整链路已存在且被测试覆盖；剩下的缺口是**真实沪深行情**，接上即可产出成本后 P&L |
 | 02 股指期货期限结构 | O-E0/E1：机制清晰，但本轮仓库审计未发现可信独立 OOS 结果 | CL-02 | NOT_REGISTERED | 中低，取决于合约链、保证金和权限 | 数据/权限可行性项目，不应直接称生产槽位 |
 | 03 可转债凸性错价 | O-E0：社区策略线索，不继承收益结论 | CL-03 | NOT_REGISTERED | 中，条款和历史状态复杂 | 探索槽位候选，先做双低基线和条款 PIT |
 | 04 质量—现金流—股东回报 | O-E1/E2：盈利增速有局部 OOS 线索，但四概念组合尚未成立 | EV-04、CL-04 | NOT_REGISTERED | 中，财务修订和资本行动要求高 | 有价值的大容量底仓方向，单独长期验证 |
@@ -46,6 +46,7 @@
 | EV-04 | `short-alpha-admission@30f3fc84c3f47264705cff6b47bf786473e539e1:extensions/src/short_alpha_admission_extensions/resources/strategy_cards/pead_profit_gap_v1_import_package/evidence_summary.md` | 单一盈利事件线索 | 不支持完整质量组合，也不支持其他公开信息事件族 |
 | EV-06 | `etf-strategy-admission:var/runs/analysis_v2_momentum_return_tencent_full_v19_20260731/manifest.json`，文件 SHA-256 `77183f9d9a98cfd8422c6dfd8f41ff126beeb2e838027ac1d7eb8640cef19510` | ETF 趋势运行产物及分期观察 | 来源目录无可核验仓库 commit，且尚未形成平台登记的完整证据引用 |
 | EV-07 | `analysis_v2@0b2003c5aa85c1f0abe5ae72863725144dda40b9:docs/research/industry_rotation_research/04_final_report.md` | 行业轮动研究的分期表现 | 缺统一运行清单和平台登记 |
+| EV-13 | `investment-platform:research/01_stock_reversal_tplus1/` | **执行链路**证据：T+1、板块化涨跌停、两种停牌形态、分红（含差别化红利税）、送转、ST 与退市在一条日频链路上同时成立；理想路径与账本路径的差额被量化（本轮 3.6pp） | **行情是合成的**，不支持任何收益结论；池子只有 8 只，无市值/行业分层；未做显著性检验和容量估计 |
 
 `CL-02` 至 `CL-12` 表示对应目标文档“内部研究来源”列出的社区代码锚点，统一固定在
 `jk2bt-main@2b56746314b998f32c01e8fcc1209cac75556a73`。这些引用只证明线索存在；作者回测、标题和
@@ -73,6 +74,8 @@
 ### 当前主攻槽位 A
 
 股票低换手短周期均值回归：目标是把因子级证据转换为 T+1、30 bps、容量约束下的完整策略 P&L。
+执行链路已由 `research/01_stock_reversal_tplus1/` 建成并测试覆盖（EV-13），下一步是接真实沪深
+行情、把池子扩到全 A，并重新冻结为小池子放宽过的信号阈值。
 
 ### 当前主攻槽位 B
 

@@ -1,0 +1,67 @@
+# 本轮冻结参数与假设。参数保存，不保存流程（strategy-project-conventions.md 第 5 节）。
+#
+# 交易规则的**取值**在这里，不在 quant-core：涨跌幅比例、印花税率、佣金、
+# 最小下单单位、结算周期都会因监管公告变化，按 quant-core
+# docs/versioning.md 第 7 节和 ADR-0005，它们属于业务仓库。
+# core 只接收这些数值，判断"给定这个涨停价，这根 bar 能不能买"。
+
+sample:
+  start_date: "2024-01-02"
+  end_date: "2025-12-31"
+  synthetic_seed: 20260909
+  initial_aum: 1000000.0
+
+# 每只标的的板块决定涨跌幅比例。ST 期间 5%，退市整理期首日无涨跌幅限制、
+# 其后 10%——本轮不研究退市整理期交易，600007.SH 在退市日按回收率一次性了结。
+universe:
+  - instrument_id: "600000.SH"
+    board: main
+  - instrument_id: "600519.SH"
+    board: main
+  - instrument_id: "000001.SZ"
+    board: main
+  - instrument_id: "002415.SZ"
+    board: main
+  - instrument_id: "000725.SZ"
+    board: main
+  - instrument_id: "300750.SZ"
+    board: chinext
+  - instrument_id: "688111.SH"
+    board: star
+  - instrument_id: "600007.SH"
+    board: main
+
+market_rules:
+  price_limit_pct:
+    main: 0.10
+    chinext: 0.20
+    star: 0.20
+    st: 0.05
+  settlement_days: 1          # T+1：当日买入次一交易日才可卖
+  lot_size: 100               # 买入必须是 100 股整数倍
+  min_order_value: 5000.0     # 单笔下单金额下限（本轮自定的执行纪律，非交易所规则）
+  limit_seal_tolerance: 0.001 # 距涨跌停价 0.1% 以内视为封板
+
+costs:
+  commission_bps: 2.5         # 双边佣金
+  commission_min: 5.0         # 每笔最低佣金（元）
+  stamp_duty_bps: 5.0         # 印花税，2023-08-28 起 0.05%，仅卖出方
+  transfer_fee_bps: 0.1       # 过户费，沪深两市均按成交额双边收取
+  slippage_bps: 5.0           # 相对成交基准价的单边滑点假设
+
+strategy:
+  ma_window: 20               # 冻结窗口均线
+  deviation_zscore_floor: -0.5  # 只在截面上足够负偏离的才是候选（8 只的小池子里
+                                # -1.0 几乎选不出票，本轮放宽到 -0.5 并记录）
+  turnover_eligibility_quantile: 0.75  # H2：只在换手率截面排名较低的 75% 里选
+  n_holdings: 4               # 每个决策日最多选 4 只
+  holding_sessions: 3         # 固定持有 3 个交易日
+  # 重叠分批建仓：每天一批，每批 n_holdings 只，同时在场 holding_sessions 批，
+  # 所以单票目标权重 = 1 / (n_holdings * holding_sessions) = 1/12 ≈ 8.3%，
+  # 满足目标 01 第 8 节"单票不高于 10%"。权重之和不足 1 的部分留现金。
+  max_weight_per_name: 0.10
+
+corporate_actions:
+  delisting_recovery_rate: 0.35   # 退市时按最后收盘价的回收比例了结
+  dividend_tax_rate: 0.20         # 股息红利差别化个税：持股 1 个月以内 20%，
+                                  # 本策略固定持有 3 个交易日，一律按 20%

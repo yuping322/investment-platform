@@ -1,0 +1,22 @@
+# 小型策略研究项目，遵循 docs/architecture/strategy-project-conventions.md。
+# 依赖 quant-core 做确定型和规则判定计算，加 pyyaml 读 config.yaml。
+# 不依赖任何数据源 SDK、经纪商 SDK 或凭证。
+
+[project]
+name = "research-01-stock-reversal-tplus1"
+version = "0.0.0"
+description = "A 股低换手短周期均值回归（docs/profit_objectives/01）的 G0 研究"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=1.26",
+    "pandas>=2.1",
+    "pyyaml>=6.0",
+    "quant-core @ git+https://github.com/yuping322/quant-core.git",
+]
+
+[tool.setuptools]
+py-modules = ["data", "strategy", "backtest", "run"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
