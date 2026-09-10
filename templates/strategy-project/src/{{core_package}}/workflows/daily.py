@@ -20,12 +20,23 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from ..accounting import compute_daily_pnl
-from ..artifacts import RunStatus, canonical_json, sha256_json
+from ..artifacts import (
+    RunStatus,
+    StrategyLocalStatus,
+    canonical_json,
+    installed_distributions,
+    sha256_json,
+)
 from ..artifacts.run_store import publish
 from ..config import AppConfig, config_payload
-from ..data import build_bounded_view, pit_check
+from ..data import build_bounded_view, is_non_trading_day, pit_check
 from ..data.store import AmbiguousReleaseError, NoMatchingReleaseError, find_release_for
-from ..discovery import discover_strategies, load_implementation, strategy_package_source_hash
+from ..discovery import (
+    discover_strategies,
+    load_implementation,
+    read_resource_text,
+    strategy_package_source_hash,
+)
 from ..execution import simulate_paper_fills
 from ..strategy_api import validate_project_output
 
@@ -56,9 +67,20 @@ def run(*, project_root: Path, config: AppConfig, trade_date: str, run_id: str) 
     stages: list[str] = []
 
     try:
-        release = find_release_for(project_root, config.paths.data_root, trade_date)
+        # require_session=False so a weekend still resolves to its release
+        # and can be reported as SKIPPED rather than as "no release found".
+        release = find_release_for(
+            project_root, config.paths.data_root, trade_date, require_session=False
+        )
     except (NoMatchingReleaseError, AmbiguousReleaseError) as exc:
         return RunResult(run_id, RunStatus.BLOCKED, trade_date, None, reason=str(exc))
+
+    # A weekend/holiday is not a failure: the scheduler calls `daily` every
+    # calendar day, so a non-session date is SKIPPED (exit 0), never BLOCKED
+    # (exit 2). A date outside the release's covered span stays a hard block.
+    if is_non_trading_day(release, trade_date):
+        return RunResult(run_id, RunStatus.SKIPPED, trade_date, None, reason="non_trading_day")
+
     reasons = pit_check(release, trade_date)
     if reasons:
         return RunResult(run_id, RunStatus.BLOCKED, trade_date, None, reason=";".join(reasons))
@@ -70,21 +92,39 @@ def run(*, project_root: Path, config: AppConfig, trade_date: str, run_id: str) 
         return RunResult(run_id, RunStatus.BLOCKED, trade_date, None, reason="no_strategy_registered")
 
     strategy_local_status: dict[str, str] = {}
+    strategy_reasons: dict[str, str] = {}
     strategy_outputs: dict[str, object] = {}
     strategy_package_hashes: dict[str, str] = {}
+    strategy_identities: dict[str, dict] = {}
     for (strategy_id, strategy_version), info in discovered.items():
         key = f"{strategy_id}@{strategy_version}"
         strategy_package_hashes[key] = strategy_package_source_hash(info.package_name)
+        strategy_identities[key] = {
+            "strategy_id": strategy_id,
+            "strategy_version": strategy_version,
+            "api_version": info.descriptor.api_version,
+            "output_model": info.descriptor.output_model,
+            "distribution": info.distribution_name,
+            "card_sha256": sha256_json(
+                {"card": read_resource_text(*info.descriptor.card_resource)}
+            ),
+            "data_requirements_sha256": sha256_json(
+                {"data_requirements": read_resource_text(
+                    *info.descriptor.data_requirements_resource
+                )}
+            ),
+        }
         try:
             implementation = load_implementation(info.descriptor)
             params = {"window": config.strategy.window, "top_k": config.strategy.top_k}
             result = implementation.generate(view, params)
             validate_project_output(result)
         except Exception as exc:  # noqa: BLE001 -- one strategy's failure must not crash the run
-            strategy_local_status[key] = f"FAILED:{exc}"
+            strategy_local_status[key] = StrategyLocalStatus.FAILED.value
+            strategy_reasons[key] = str(exc)
             continue
         strategy_outputs[key] = result
-        strategy_local_status[key] = "READY"
+        strategy_local_status[key] = StrategyLocalStatus.READY.value
     stages.append("signals")
 
     if not strategy_outputs:
@@ -126,7 +166,10 @@ def run(*, project_root: Path, config: AppConfig, trade_date: str, run_id: str) 
         "data_release_id": release.release_id,
         "data_release_sha256": release.content_sha256,
         "strategy_local_status": strategy_local_status,
+        "strategy_failure_reasons": strategy_reasons,
         "strategy_package_hashes": strategy_package_hashes,
+        "strategy_identities": strategy_identities,
+        "distributions": installed_distributions(),
         "fills": fills_by_strategy,
         "daily_pnl": daily_pnl_by_strategy,
         "status": RunStatus.COMPLETE.value,
@@ -144,7 +187,13 @@ def run(*, project_root: Path, config: AppConfig, trade_date: str, run_id: str) 
     )
     published_manifest = (published_dir / "manifest.json").read_text(encoding="utf-8")
     actual_run_id = json.loads(published_manifest)["run_id"]
+    # An idempotency hit means this exact work is already published: the run
+    # is SKIPPED (docs §10: "非交易日或幂等命中，无需重复执行"), not COMPLETE.
     return RunResult(
-        run_id=actual_run_id, status=RunStatus.COMPLETE, trade_date=trade_date,
-        manifest_path=str(published_dir / "manifest.json"), idempotent_hit=hit,
+        run_id=actual_run_id,
+        status=RunStatus.SKIPPED if hit else RunStatus.COMPLETE,
+        trade_date=trade_date,
+        manifest_path=str(published_dir / "manifest.json"),
+        reason="idempotency_hit" if hit else None,
+        idempotent_hit=hit,
     )

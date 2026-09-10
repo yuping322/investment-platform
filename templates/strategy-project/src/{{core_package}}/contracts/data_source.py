@@ -1,11 +1,11 @@
-"""Lightweight data source descriptor.
+"""What a data source hands back to core.
 
-docs §13: providers may use the same lightweight-descriptor pattern as
-strategies, but a project should not build a full plugin system for every
-directory on day one -- only enable auto-discovery once a second real
-implementation exists. This descriptor exists so the fixture data source has
-a stable shape; the template still wires it by explicit dependency
-injection (see workflows/data_refresh.py), not namespace discovery.
+docs §13: with a single implementation the template wires the provider by
+explicit dependency injection (a "module:callable" string in the business
+profile, resolved lazily by workflows/data_refresh.py) rather than by
+namespace discovery. A descriptor type for providers is deliberately *not*
+defined here: it would have no consumer until a second real implementation
+exists, and the template does not ship abstractions without one.
 """
 
 from __future__ import annotations
@@ -35,11 +35,3 @@ class ProviderResult:
     source_id: str
     source_version: str
     content: pd.DataFrame
-
-
-@dataclass(frozen=True)
-class DataSourceDescriptor:
-    source_id: str
-    source_version: str
-    provides: tuple[str, ...]  # symbols/fields this source can produce
-    implementation_factory: str  # "pkg.mod:callable_name", lazy like strategies

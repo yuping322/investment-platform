@@ -46,18 +46,29 @@ def build_evidence_package(**fields) -> AdmissionEvidencePackage:
     return AdmissionEvidencePackage(**fields)
 
 
+# Only a clean Promote can carry a formal E-level. Watch/Reject/DataBlocked
+# describe evidence that did *not* clear the gates, so they may only ever be
+# recorded as an `O-` observation, regardless of what was claimed.
+FORMAL_LEVEL_DECISIONS: frozenset[str] = frozenset({"Promote"})
+
+
 def effective_evidence_level(package: AdmissionEvidencePackage) -> str:
-    """Downgrade to an `O-` observation level if any required field is
-    missing or empty -- a package this incomplete can never raise a formal
-    E-level, regardless of what `claimed_evidence_level` says.
+    """The level this package may actually claim.
+
+    Downgrades to an `O-` observation level when either
+    (a) a required field is missing/empty, or
+    (b) the admission decision is not a clean `Promote`.
+
+    A `Reject` package that still advertised "E4" would be exactly the kind
+    of overclaim `00_common_framework.md` §4.1 forbids: formal E-levels only
+    come from evidence that passed its gates.
     """
     payload = package.payload()
-    missing = [
-        field for field in REQUIRED_NON_EMPTY_FIELDS
-        if not payload.get(field)
-    ]
+    missing = [field for field in REQUIRED_NON_EMPTY_FIELDS if not payload.get(field)]
     if missing:
         return f"O-{package.claimed_evidence_level}(incomplete: {','.join(missing)})"
+    if package.admission_decision not in FORMAL_LEVEL_DECISIONS:
+        return f"O-{package.claimed_evidence_level}(decision: {package.admission_decision})"
     return package.claimed_evidence_level
 
 

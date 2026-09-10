@@ -1130,7 +1130,10 @@ freeze（含 `profile_sha256`、`dependency_lock_sha256`）、三轨结论与 re
 - [x] candidate/active 由同一组合发布选择，不分裂主链（`daily`/`paper` 共用同一 workflow）；
 - [x] 配置声明文件有 schema、版本、稳定哈希和完整来源（四层合并 + `config_sha256` + `sources`）；
 - [x] `--plan` 经测试为零业务副作用（`check_template_generation.py` 显式断言 `var/` 未被创建）；
-- [x] 精确策略版本、配置、数据、批准和代码哈希进入 manifest；
+- [x] 精确策略版本、配置、数据和代码哈希进入 manifest（含 `api_version`、`output_model`、card 与
+  data requirements 哈希、core/extensions/`quant-core` 的**实际安装版本**）；**批准身份尚未进入
+  `daily` manifest**——fixture 链路没有外部 `PortfolioRelease`/批准，批准身份目前只出现在
+  `lifecycle/approvals/` 与准入证据包中，接入真实组合发布时必须补进 manifest；
 - [x] 正式输入不使用 `latest`，完整 run 不覆盖（`find_release_for` 按 PIT 精确匹配并拒绝歧义；
   `RunConflictError`）；
 - [x] hard data/PIT/execution/accounting 错误不可被收益覆盖（准入判定 fail-closed，硬错误短路）；

@@ -39,14 +39,6 @@ def _imported_names(py_file: Path) -> set[str]:
     return names
 
 
-def _module_dotted_name(py_file: Path, package_root: Path, package_dotted: str) -> str:
-    rel = py_file.relative_to(package_root).with_suffix("")
-    parts = [package_dotted, *rel.parts]
-    if parts[-1] == "__init__":
-        parts = parts[:-1]
-    return ".".join(parts)
-
-
 def test_core_never_imports_extension() -> None:
     for py_file in _package_py_files(CORE):
         imported = _imported_names(py_file)

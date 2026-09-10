@@ -15,7 +15,7 @@ import argparse
 import json
 from pathlib import Path
 
-from ..artifacts import canonical_json, sha256_json
+from ..artifacts import canonical_json, installed_distributions, sha256_json
 from ..config import AppConfig, config_payload
 from ..data import build_bounded_view
 from ..data.store import find_release_for
@@ -30,7 +30,7 @@ from .period_spec import LockboxAlreadyUsedError, load_period_spec, register_loc
 from .rule_set import load_rule_set
 
 CORE = "{{core_package}}"
-QUANT_CORE_VERSION_PIN = "00c447bf43f387ab3978a795e2c23b477e3fc42f"
+EXTENSION = "{{extension_package}}"
 
 
 def _lookup_strategy(strategy_id: str, strategy_version: str):
@@ -129,6 +129,7 @@ def _evaluate(args: argparse.Namespace, config: AppConfig, resolved_config: dict
         return 0
 
     admission_dir = project_root / admission_root
+    distributions = installed_distributions()
     persist_freeze(freeze, admission_dir)
     append_decision(
         project_root=project_root, admission_root=admission_root, trade_date=args.trade_date,
@@ -141,8 +142,13 @@ def _evaluate(args: argparse.Namespace, config: AppConfig, resolved_config: dict
         rule_set_id=prepared["rule_set"].rule_set_id, rule_set_sha256=prepared["rule_set"].sha256,
         run_locator=str(admission_dir / f"freeze_id={freeze.freeze_id}"),
         run_manifest_sha256=sha256_json(freeze.payload()),
-        core_package_version="0.1.0", extension_package_version="0.1.0",
-        quant_core_version=QUANT_CORE_VERSION_PIN, claimed_evidence_level="E4",
+        # Real installed versions, never hardcoded: an evidence package that
+        # states a version the environment does not have looks auditable
+        # while being wrong.
+        core_package_version=distributions.get(CORE) or "",
+        extension_package_version=distributions.get(EXTENSION) or "",
+        quant_core_version=distributions.get("quant-core") or "",
+        claimed_evidence_level="E4",
     )
     persist_evidence_package(package, admission_dir)
 

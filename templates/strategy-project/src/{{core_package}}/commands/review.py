@@ -4,7 +4,7 @@ import argparse
 import json
 
 from ..workflows import review as review_workflow
-from ._common import add_common_arguments, project_root, resolve_app_config
+from ._common import add_common_arguments, emit_plan, project_root, resolve_app_config
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -19,16 +19,12 @@ def main(argv: list[str] | None = None) -> int:
     root = project_root()
 
     if args.plan:
-        from ..artifacts import canonical_json, sha256_json
-        from ..config import config_payload
-
-        payload = {
-            "command": "review", "run_id": args.run_id, "config_sha256": sha256_json(merged),
-            "config_sources": sources, "resolved_config": config_payload(config),
-            "stages": ["read_manifest"], "would_write": [],
-        }
-        print(canonical_json(payload))
-        return 0
+        # review is read-only in every mode, so its plan writes nothing and
+        # lists no targets.
+        return emit_plan(
+            command="review", config=config, resolved_config=merged, sources=sources,
+            trade_date=None, stages=["read_manifest"], targets=[],
+        )
 
     try:
         summary = review_workflow.run(

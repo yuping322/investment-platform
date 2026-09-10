@@ -11,28 +11,17 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from ..artifacts import sha256_json
-
-_LOCKED_DISTRIBUTIONS: tuple[str, ...] = ("quant-core", "{{core_package}}", "{{extension_package}}")
+from ..artifacts import installed_distributions, sha256_json
 
 
 def dependency_lock_sha256() -> str:
-    """Hash of the currently-installed versions of quant-core and this
-    project's own two distributions. Not a separate lock *file* -- the
-    freeze reads the real installed environment, so a version drift
-    between two runs is caught the same way any other input drift is
-    (a different freeze_id), without a project needing to hand-maintain a
-    lock file just for this template's fixture chain.
+    """Hash of the currently-installed versions of this project's two
+    distributions and quant-core. Not a separate lock *file* -- the freeze
+    reads the real installed environment, so a version drift between two
+    runs is caught the same way any other input drift is (a different
+    freeze_id), without a project hand-maintaining a lock file.
     """
-    import importlib.metadata
-
-    versions: dict[str, str | None] = {}
-    for name in _LOCKED_DISTRIBUTIONS:
-        try:
-            versions[name] = importlib.metadata.version(name)
-        except importlib.metadata.PackageNotFoundError:
-            versions[name] = None
-    return sha256_json(versions)
+    return sha256_json(installed_distributions())
 
 
 @dataclass(frozen=True)

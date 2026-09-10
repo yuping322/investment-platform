@@ -9,7 +9,7 @@ from pathlib import Path
 from {{core_package}}.artifacts import RunStatus
 from {{core_package}}.artifacts.run_store import RunConflictError, publish
 from {{core_package}}.config import resolve
-from {{core_package}}.data.store import AmbiguousReleaseError, find_release_for
+from {{core_package}}.data.store import STAGING_DIR_NAME, AmbiguousReleaseError, find_release_for
 from {{core_package}}.workflows import daily as daily_workflow
 from {{core_package}}.workflows import data_refresh as data_refresh_workflow
 from {{core_package}}.workflows import review as review_workflow
@@ -80,6 +80,67 @@ def test_daily_is_idempotent_on_identical_inputs(tmp_path: Path) -> None:
     assert second.idempotent_hit is True
     assert first.run_id == second.run_id
     assert first.manifest_path == second.manifest_path
+    # docs §10: an idempotency hit is SKIPPED (exit 0), not a second COMPLETE
+    assert first.status == RunStatus.COMPLETE
+    assert second.status == RunStatus.SKIPPED
+
+
+def test_non_trading_day_is_skipped_not_blocked(tmp_path: Path) -> None:
+    """A scheduler calling `daily` every calendar day must not get a hard
+    block (exit 2) on weekends -- that is the false alarm the status table
+    exists to prevent."""
+    config = _resolve(tmp_path)
+    data_refresh_workflow.run(project_root=tmp_path, config=config)
+
+    saturday = "2026-02-21"  # inside the fixture span, not one of its sessions
+    result = daily_workflow.run(
+        project_root=tmp_path, config=config, trade_date=saturday, run_id="weekend_run"
+    )
+    assert result.status == RunStatus.SKIPPED
+    assert result.reason == "non_trading_day"
+
+
+def test_date_outside_the_release_span_stays_blocked(tmp_path: Path) -> None:
+    """Missing data is not a holiday: it must stay a hard block."""
+    config = _resolve(tmp_path)
+    data_refresh_workflow.run(project_root=tmp_path, config=config)
+
+    result = daily_workflow.run(
+        project_root=tmp_path, config=config, trade_date="2027-01-04", run_id="future_run"
+    )
+    assert result.status == RunStatus.BLOCKED
+
+
+def test_publish_leaves_no_staging_residue_in_the_published_tree(tmp_path: Path) -> None:
+    """`release_id` contains "/", so a staging name derived from it would
+    create intermediate directories that survive the rename."""
+    config = _resolve(tmp_path)
+    result = data_refresh_workflow.run(project_root=tmp_path, config=config)
+
+    releases_root = tmp_path / config.paths.data_root / "releases"
+    stray = [
+        path for path in releases_root.rglob("*")
+        if path.is_dir() and path.name.startswith(".staging-")
+    ]
+    assert not stray, f"leftover staging directories: {stray}"
+    assert (releases_root / result.release_id).is_dir()
+
+
+def test_a_half_written_staging_release_is_never_discoverable(tmp_path: Path) -> None:
+    """Simulates a publish that died after writing staging content but
+    before the atomic rename: discovery must ignore it entirely."""
+    import shutil
+
+    config = _resolve(tmp_path)
+    result = data_refresh_workflow.run(project_root=tmp_path, config=config)
+    releases_root = tmp_path / config.paths.data_root / "releases"
+
+    crashed = releases_root / STAGING_DIR_NAME / "deadbeef"
+    shutil.copytree(releases_root / result.release_id, crashed)
+
+    # still resolves to the one real release, no ambiguity
+    release = find_release_for(tmp_path, config.paths.data_root, TRADE_DATE)
+    assert release.release_id == result.release_id
 
 
 def test_published_run_is_never_silently_overwritten(tmp_path: Path) -> None:

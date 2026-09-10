@@ -124,6 +124,24 @@ def exercise_cli(project_dir: Path, venv_bin: Path, spec: dict) -> None:
     if daily_result["status"] != "COMPLETE":
         raise CheckFailure(f"daily run did not complete: {daily_result}")
 
+    # A scheduler calls `daily` every calendar day: a weekend must be
+    # SKIPPED (exit 0), never a hard block, and an identical rerun must hit
+    # the published run instead of producing a second one.
+    weekend = json.loads(run([cli, "daily", "--date", "2026-02-21"], cwd=str(project_dir)).stdout)
+    if weekend["status"] != "SKIPPED":
+        raise CheckFailure(f"non-trading day should be SKIPPED, got: {weekend}")
+
+    rerun = json.loads(run([cli, "daily", "--date", "2026-02-19"], cwd=str(project_dir)).stdout)
+    if rerun["status"] != "SKIPPED" or not rerun["idempotent_hit"]:
+        raise CheckFailure(f"identical rerun should be a SKIPPED idempotency hit, got: {rerun}")
+    if rerun["run_id"] != daily_result["run_id"]:
+        raise CheckFailure(f"rerun produced a different run_id: {rerun}")
+
+    releases_root = project_dir / "var" / "data" / "releases"
+    stray_staging = [p for p in releases_root.rglob("*") if p.is_dir() and p.name.startswith(".staging-")]
+    if stray_staging:
+        raise CheckFailure(f"leftover staging directories after publish: {stray_staging}")
+
     review_result = json.loads(
         run([cli, "review", "--run-id", daily_result["run_id"]], cwd=str(project_dir)).stdout
     )

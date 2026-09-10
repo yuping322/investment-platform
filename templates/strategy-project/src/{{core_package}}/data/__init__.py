@@ -63,6 +63,21 @@ class PitViolationError(ValueError):
     """The requested as_of date is not legally observable in this release."""
 
 
+def is_non_trading_day(release: DataRelease, as_of: str) -> bool:
+    """True when `as_of` falls inside the release's covered span but is not
+    one of its sessions -- i.e. a weekend/holiday rather than a data gap.
+
+    The release's own index is the trading calendar here. A date *outside*
+    the covered span is not a non-trading day: it is missing data, and must
+    stay a hard block rather than being silently skipped.
+    """
+    stamp = pd.Timestamp(as_of)
+    if stamp in release.content.index:
+        return False
+    index = release.content.index
+    return bool(len(index)) and index.min() <= stamp <= index.max()
+
+
 def pit_check(release: DataRelease, as_of: str) -> list[str]:
     """Return reason codes for data/PIT problems; empty list means clean."""
     reasons: list[str] = []

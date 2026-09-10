@@ -5,7 +5,7 @@ Nothing in this package may import `workflows`, `execution`, `accounting`,
 docs/architecture/strategy-project-template-system.md §9.3).
 """
 
-from .data_source import DataSourceDescriptor, ProviderResult
+from .data_source import ProviderResult
 from .output_models import SignalBatch, SignalRecord, TargetPortfolioIntent
 from .strategy import (
     SUPPORTED_STRATEGY_API_VERSIONS,
@@ -15,7 +15,6 @@ from .strategy import (
 )
 
 __all__ = [
-    "DataSourceDescriptor",
     "ProviderResult",
     "SignalBatch",
     "SignalRecord",

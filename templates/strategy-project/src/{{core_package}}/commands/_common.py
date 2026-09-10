@@ -5,7 +5,6 @@ dependencies; the fixed stage order lives in workflows (docs §10).
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 
 from ..artifacts import canonical_json, sha256_json
@@ -63,9 +62,3 @@ def emit_plan(
     }
     print(canonical_json(payload))
     return 0
-
-
-def load_json_arg(raw: str | None) -> dict:
-    if raw is None:
-        return {}
-    return json.loads(raw)
