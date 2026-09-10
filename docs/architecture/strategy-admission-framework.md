@@ -1,8 +1,8 @@
 # 策略准入框架（项目侧）
 
-> 状态：Proposed v1.0
+> 状态：Accepted v1.0
 >
-> 生效日期：Batch 0 接受后填写
+> 生效日期：2026-09-10
 >
 > 所有者：`investment-platform` 架构维护者
 >
@@ -33,7 +33,8 @@
 | `AdmissionDecision`、`PortfolioRelease`、`CapitalAllocation`、签名要求 | `portfolio-coordination.md`、`repo-conventions.md` | 只消费和对接，不在项目侧另立一套 |
 | 项目内部如何产生证据、如何做技术准入、如何冻结评估、如何复评 | 此前无权威文档 | **本文定义** |
 
-本文是 Proposed。被接受前，它不改变任何既有项目的运行行为、资本授权和已签发决定。
+本文已通过 Batch 0 接受。它仍然不追溯改变任何既有项目已完成的运行行为、资本授权和已签发
+决定；第 17 节的差距对照如实反映两个既有项目当前尚未对接的部分。
 
 ## 1. 要解决的问题
 

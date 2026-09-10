@@ -11,7 +11,7 @@
 | 模板 | 适用阶段 | 典型形态 | 不要用它做什么 |
 |---|---|---|---|
 | [`research-objective/`](research-objective/README.md) | G0–G4 | 一个目录回答一个收益机制：数据 → 目标权重 → 成本后回测 → 结论 | 不要加 Engine、Manager、Registry、Workflow 或插件层 |
-| `strategy-project/`（**尚未建设**，见下） | 通过 G4、获平台批准进入 G5 之后 | 多候选策略、统一 CLI、paper、准入、复评、不可变产物 | 不要把无关策略方向塞进同一个项目 |
+| [`strategy-project/`](strategy-project/TEMPLATE.md) | 通过 G4、获平台批准进入 G5 之后 | 多候选策略、统一 CLI、paper、准入、复评、不可变产物 | 不要把无关策略方向塞进同一个项目 |
 | [`account-skeleton/`](account-skeleton/README.md) | `historical-reference` | 早期 G5 账户形状的阅读材料 | 不是当前生产契约，不要作为新项目起点，不要 import |
 
 判断规则：
@@ -27,10 +27,26 @@
 
 - `research-objective/`：只有 README 形式的约定，复制时按 README 建立文件；
 - `account-skeleton/`：可运行的历史样例；
-- `strategy-project/`：**还不存在**。设计见[策略方向项目模板体系设计](../docs/architecture/strategy-project-template-system.md)
-  与[策略准入框架（项目侧）](../docs/architecture/strategy-admission-framework.md)，实施按模板体系设计第 23 节的批次推进。
-  在 Batch 1 完成前，新项目请直接参考 `short-alpha-admission` 与 `etf-strategy-admission` 的现状，
-  不要把本目录当成已有骨架。
+- `strategy-project/`：**Batch 0–6 已完成**，可用于生成新项目。设计见
+  [策略方向项目模板体系设计](../docs/architecture/strategy-project-template-system.md)与
+  [策略准入框架（项目侧）](../docs/architecture/strategy-admission-framework.md)；当前真实完成度见
+  [`strategy-project/docs/operations/CURRENT_STATE.md`](strategy-project/docs/operations/CURRENT_STATE.md)。
+
+生成一个新项目：
+
+```bash
+python scripts/scaffold_strategy_project.py \
+  --project-id new_direction --core-package new_direction_core \
+  --extension-package new_direction_extensions --cli-name new-direction \
+  --strategy-output-model target_portfolio --asset-domain equity \
+  --output ../new-direction
+```
+
+验证模板自身（生成两个不同命名/输出模型的临时项目，跑通构建、安装、测试和 CLI 全链路）：
+
+```bash
+python scripts/check_template_generation.py
+```
 
 ## 相关规范
 

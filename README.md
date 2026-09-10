@@ -71,8 +71,9 @@ quant-core                       无状态、可独立测试的计算零件
 - [系统全景](docs/architecture/system-landscape.md)
 - [十二类研究实现验证计划](docs/architecture/research-framework-validation.md)
 - [模板目录与选择表](templates/README.md)
-- [策略准入框架（项目侧）](docs/architecture/strategy-admission-framework.md)（Proposed）
-- [策略方向项目模板体系设计](docs/architecture/strategy-project-template-system.md)（Proposed）
+- [策略准入框架（项目侧）](docs/architecture/strategy-admission-framework.md)
+- [策略方向项目模板体系设计](docs/architecture/strategy-project-template-system.md)
+- [决定记录 0001：一个项目允许多个候选策略](docs/architecture/decision-0001-multi-strategy-per-project.md)
 
 ## 当前实现
 
@@ -139,9 +140,11 @@ ETF 与历史单位 NAV；11 接入真实公司行为、双市场日历和换汇
 7. [系统全景](docs/architecture/system-landscape.md)定义现有资产的层次、所有权和处置决定；
 8. 目标文档定义候选机制，不保存可变化的当前证据等级；[证据复核](docs/assessments/profit-objectives-review.md)是带来源的证据快照。
 
-[策略准入框架（项目侧）](docs/architecture/strategy-admission-framework.md)和
-[策略方向项目模板体系设计](docs/architecture/strategy-project-template-system.md)当前是 `Proposed`，
-不进入上面的权威顺序；它们被接受前只提供建议，且不得与第 1–7 位的文档冲突。
+[策略准入框架（项目侧）](docs/architecture/strategy-admission-framework.md)、
+[策略方向项目模板体系设计](docs/architecture/strategy-project-template-system.md)和
+[决定记录 0001](docs/architecture/decision-0001-multi-strategy-per-project.md)已于 Batch 0 通过，
+补充到权威顺序第 5 位之后：它们约束获准进入 G5 之后、由模板生成的策略项目，不改变第 1–4 位
+文档对 G0–G4 研究项目和 `quant-core` 边界的约束。
 
 `Accepted` 文档是当前规范，`Draft` 只提供建议，不产生约束。Accepted 文档发生语义变化时必须
 提升文档版本、记录日期并同步所有低位引用；被替代的规则要明确写出 supersedes 关系，不能只在

@@ -1,0 +1,150 @@
+"""The fixed stage sequence: preflight -> signals -> execution -> accounting.
+
+This is the one place stage order is decided (docs §9.1 "workflow 的固定阶段
+顺序"). `daily` and `paper` commands both call `run()` here: the template
+does not fork "scheduler" and "explicit rerun" into two code paths, only
+into two CLI entry points with different operational intent (`daily` is the
+only one a production scheduler may call).
+
+Known fixture limitation: execution/accounting only produce non-trivial
+output when the project's output model is `target_portfolio`. A
+`signal_batch` project's fixture run completes with zero fills -- turning
+raw signals into executable targets is project-specific business logic this
+template does not invent. See docs/operations/CURRENT_STATE.md.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+from ..accounting import compute_daily_pnl
+from ..artifacts import RunStatus, canonical_json, sha256_json
+from ..artifacts.run_store import publish
+from ..config import AppConfig, config_payload
+from ..data import build_bounded_view, pit_check
+from ..data.store import AmbiguousReleaseError, NoMatchingReleaseError, find_release_for
+from ..discovery import discover_strategies, load_implementation, strategy_package_source_hash
+from ..execution import simulate_paper_fills
+from ..strategy_api import validate_project_output
+
+CORE = "{{core_package}}"
+
+SINGLE_SYMBOL_MAX_WEIGHT = 0.6  # fixture risk cap; a real project reads this from the card
+
+
+@dataclass(frozen=True)
+class RunResult:
+    run_id: str
+    status: RunStatus
+    trade_date: str
+    manifest_path: str | None
+    reason: str | None = None
+    idempotent_hit: bool = False
+
+
+def build_plan(*, config: AppConfig, trade_date: str) -> dict:
+    return {
+        "trade_date": trade_date,
+        "stages": ["preflight", "signals", "execution_simulation", "accounting"],
+        "config_sha256": sha256_json(config_payload(config)),
+    }
+
+
+def run(*, project_root: Path, config: AppConfig, trade_date: str, run_id: str) -> RunResult:
+    stages: list[str] = []
+
+    try:
+        release = find_release_for(project_root, config.paths.data_root, trade_date)
+    except (NoMatchingReleaseError, AmbiguousReleaseError) as exc:
+        return RunResult(run_id, RunStatus.BLOCKED, trade_date, None, reason=str(exc))
+    reasons = pit_check(release, trade_date)
+    if reasons:
+        return RunResult(run_id, RunStatus.BLOCKED, trade_date, None, reason=";".join(reasons))
+    view = build_bounded_view(release, trade_date)
+    stages.append("preflight")
+
+    discovered = discover_strategies(CORE)
+    if not discovered:
+        return RunResult(run_id, RunStatus.BLOCKED, trade_date, None, reason="no_strategy_registered")
+
+    strategy_local_status: dict[str, str] = {}
+    strategy_outputs: dict[str, object] = {}
+    strategy_package_hashes: dict[str, str] = {}
+    for (strategy_id, strategy_version), info in discovered.items():
+        key = f"{strategy_id}@{strategy_version}"
+        strategy_package_hashes[key] = strategy_package_source_hash(info.package_name)
+        try:
+            implementation = load_implementation(info.descriptor)
+            params = {"window": config.strategy.window, "top_k": config.strategy.top_k}
+            result = implementation.generate(view, params)
+            validate_project_output(result)
+        except Exception as exc:  # noqa: BLE001 -- one strategy's failure must not crash the run
+            strategy_local_status[key] = f"FAILED:{exc}"
+            continue
+        strategy_outputs[key] = result
+        strategy_local_status[key] = "READY"
+    stages.append("signals")
+
+    if not strategy_outputs:
+        return RunResult(
+            run_id, RunStatus.BLOCKED, trade_date, None,
+            reason=f"all strategies failed: {strategy_local_status}",
+        )
+
+    for key, result in strategy_outputs.items():
+        weights = getattr(result, "weights", None)
+        if weights and max(weights.values(), default=0.0) > SINGLE_SYMBOL_MAX_WEIGHT:
+            return RunResult(
+                run_id, RunStatus.BLOCKED, trade_date, None,
+                reason=f"{key} breaches single_symbol_max_weight",
+            )
+
+    prices_as_of = view.closes.loc[trade_date]
+    fills_by_strategy: dict[str, list] = {}
+    daily_pnl_by_strategy: dict[str, dict] = {}
+    for key, result in strategy_outputs.items():
+        weights = getattr(result, "weights", None) or {}
+        fills = simulate_paper_fills(
+            target_weights=weights, prior_weights={}, prices_as_of=prices_as_of,
+            trade_date=trade_date,
+        )
+        pnl = compute_daily_pnl(trade_date=trade_date, fills=fills)
+        fills_by_strategy[key] = [asdict(fill) for fill in fills]
+        daily_pnl_by_strategy[key] = asdict(pnl)
+    stages.append("execution_simulation")
+    stages.append("accounting")
+
+    manifest = {
+        "run_id": run_id,
+        "command": "daily",
+        "trade_date": trade_date,
+        "stages": stages,
+        "config_sha256": sha256_json(config_payload(config)),
+        "resolved_config": config_payload(config),
+        "data_release_id": release.release_id,
+        "data_release_sha256": release.content_sha256,
+        "strategy_local_status": strategy_local_status,
+        "strategy_package_hashes": strategy_package_hashes,
+        "fills": fills_by_strategy,
+        "daily_pnl": daily_pnl_by_strategy,
+        "status": RunStatus.COMPLETE.value,
+    }
+    idempotency_payload = {
+        "trade_date": trade_date,
+        "resolved_config_hash": sha256_json(config_payload(config)),
+        "data_release_identity": release.release_id,
+        "selected_strategy_package_hashes": strategy_package_hashes,
+    }
+    published_dir, hit = publish(
+        project_root=project_root, runs_root=config.paths.runs_root, run_id=run_id,
+        files={"manifest.json": canonical_json(manifest)},
+        idempotency_payload=idempotency_payload,
+    )
+    published_manifest = (published_dir / "manifest.json").read_text(encoding="utf-8")
+    actual_run_id = json.loads(published_manifest)["run_id"]
+    return RunResult(
+        run_id=actual_run_id, status=RunStatus.COMPLETE, trade_date=trade_date,
+        manifest_path=str(published_dir / "manifest.json"), idempotent_hit=hit,
+    )

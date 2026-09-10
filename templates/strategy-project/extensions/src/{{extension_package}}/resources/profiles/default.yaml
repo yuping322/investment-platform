@@ -1,0 +1,13 @@
+# Business profile: default
+# Declarative override of core defaults. No algorithms, conditionals or
+# dynamic discovery belong here -- only precise values selecting version,
+# role, date range and run mode (docs §12.2).
+profile_id: default
+strategy:
+  window: 12
+  top_k: 2
+admission:
+  profile: default
+  defer_return_gate: false
+data_source:
+  factory: "{{extension_package}}.data_sources.fixture_prices:provide"

@@ -1,9 +1,13 @@
 # 策略方向项目模板体系设计
 
-> 状态：Proposed  
-> 版本：v1.1  
-> 日期：2026-09-10  
-> 所有者：`investment-platform` 架构维护者  
+> 状态：Accepted v1.3
+>
+> 生效日期：2026-09-10
+>
+> 所有者：`investment-platform` 架构维护者
+>
+> 取代：v1.2（2026-09-10）；本次记录 Batch 0–6 的实际完成状态，不改变设计本身
+>
 > 适用范围：`investment-platform/templates/` 及由模板创建的新策略方向项目
 
 相关既有设计：
@@ -17,7 +21,9 @@
 - [策略准入框架（项目侧）](strategy-admission-framework.md)
 - [`quant-core` 使用边界](quant-core-boundary.md)
 
-本文当前为模板建设提案。在 Batch 0 的决定记录被接受前，它不改变既有生产账户、资本授权和研究项目边界。
+本文已通过 Batch 0（见[决定记录 0001](decision-0001-multi-strategy-per-project.md)）。
+Batch 1 及之后批次的完成状态见[模板当前状态](../../templates/strategy-project/docs/operations/CURRENT_STATE.md)；
+本文档本身描述目标设计，不因某个批次尚未完成而降级。
 
 **本文的范围只到工程骨架。** 策略准入的门槛、判定词汇、期间切分、评估冻结、生命周期状态机
 和与平台 `AdmissionDecision` 的对接，全部由[策略准入框架（项目侧）](strategy-admission-framework.md)
@@ -1020,6 +1026,9 @@ freeze 和生命周期状态机的首要参考**（见第 3.3 节）。现有策
 
 完成标准：用户能根据当前 Gate 和运行需求唯一选择模板，并且知道准入规则去哪份文档查。
 
+**状态：完成。** 见[决定记录 0001](decision-0001-multi-strategy-per-project.md)、
+[`templates/README.md`](../../templates/README.md)。
+
 ### Batch 1：生成器与空骨架
 
 - 新建 `templates/strategy-project/`；
@@ -1029,6 +1038,10 @@ freeze 和生命周期状态机的首要参考**（见第 3.3 节）。现有策
 - 建立 clean venv smoke test。
 
 完成标准：两个不同名字的项目都能生成、构建、安装，且无占位符残留。
+
+**状态：完成。** `scripts/scaffold_strategy_project.py` 已实现；
+`scripts/check_template_generation.py` 每次生成两个不同命名、不同输出模型的项目并验证无占位符
+残留。
 
 ### Batch 2：契约、发现与策略包
 
@@ -1040,6 +1053,9 @@ freeze 和生命周期状态机的首要参考**（见第 3.3 节）。现有策
 
 完成标准：新增第二个策略只增加一个 package，其他文件零修改。
 
+**状态：完成。** namespace 发现、重复检测、API 兼容检查、wheel/源码模式一致性均有测试；
+新增策略只需在 `strategies/` 下加一个带 `plugin.py` 的子包。
+
 ### Batch 3：配置与统一 CLI
 
 - 实现强类型配置、声明式 profile、严格覆盖和稳定哈希；
@@ -1049,6 +1065,9 @@ freeze 和生命周期状态机的首要参考**（见第 3.3 节）。现有策
 
 完成标准：CLI surface、配置来源和只读 plan 均有 contract test。
 
+**状态：完成。** 四层配置合并、`--set` allowlist、稳定哈希、五个命令加 `admission` 六个
+第二层动词、`--plan` 零写入均已实现并测试。
+
 ### Batch 4：最小纵向运行链
 
 - fixture data release 和 PIT 检查；
@@ -1057,6 +1076,10 @@ freeze 和生命周期状态机的首要参考**（见第 3.3 节）。现有策
 - staging、锁、幂等和回放。
 
 完成标准：生成项目在干净环境完成一条可对账、可重放的 fixture 链路。
+
+**状态：完成。** fixture data release、PIT 检查、strategy→risk→execution→accounting→DailyPnL、
+staging/原子发布/幂等键/回放均已实现并测试；已知简化（不跨 run 结转持仓）记录在生成项目的
+`docs/operations/CURRENT_STATE.md`。
 
 ### Batch 5：准入、冻结与生命周期
 
@@ -1072,6 +1095,10 @@ freeze 和生命周期状态机的首要参考**（见第 3.3 节）。现有策
 完成标准：fixture 策略能走完“评估 → 冻结 → 证据包 → 批准记录 → 状态转移”，判定可脱离数据
 环境重放，且项目无法在没有批准记录的情况下改变生命周期状态。
 
+**状态：完成。** `period_spec`/RuleSet 版本化加载、六值判定与 fail-closed 聚合、evaluation
+freeze（含 `profile_sha256`、`dependency_lock_sha256`）、三轨结论与 reason code、门槛延后
+（allowlist 域 + 到期）、11 态生命周期与签名批准、`AdmissionEvidencePackage` 均已实现并测试。
+
 ### Batch 6：项目试生成和收敛
 
 - 用模板创建两个临时、不同输出模型的测试项目；
@@ -1082,38 +1109,59 @@ freeze 和生命周期状态机的首要参考**（见第 3.3 节）。现有策
 完成标准：模板不依赖 ETF、short-alpha 或 investment-platform 源码，也没有为单一项目特例新增开关；
 第 8.2 节的自动发现机制要么被两个试生成项目证明可行，要么被替换为显式注册表加架构测试。
 
+**状态：完成。** `scripts/check_template_generation.py` 生成 `target_portfolio` 与
+`signal_batch` 两种输出模型的项目，各自独立建 venv、装 wheel、跑通 pytest/ruff/CLI/fixture
+链路/准入链路。namespace 发现机制被两次独立生成证明可行，未发现需要退回显式注册表的理由；
+试生成中发现的四处模板缺陷（`__pycache__` 污染哈希、release 嵌套路径查找、pandas 提前导入、
+准入未捕获的数据异常）已直接修入模板本体，记录在生成项目的 CURRENT_STATE.md。
+
 ## 24. 验收清单
 
 模板 v1.0 只有同时满足以下条件才可发布：
 
-- [ ] `research-objective`、`strategy-project`、`account-skeleton` 的用途和 Gate 无重叠歧义；
-- [ ] 生成项目不依赖 `investment-platform` 运行；
-- [ ] 生成项目之间无 import，唯一平级依赖是固定版本 `quant-core`；
-- [ ] core 不 import extension，策略不进入执行/会计/review；
-- [ ] 每个策略是自包含 package，新增策略无集中 registry 修改；
-- [ ] 五个公共 CLI 命令固定，`daily` 是唯一 scheduler 入口；
-- [ ] candidate/active 由同一组合发布选择，不分裂主链；
-- [ ] 配置声明文件有 schema、版本、稳定哈希和完整来源；
-- [ ] `--plan` 经测试为零业务副作用；
-- [ ] 精确策略版本、配置、数据、批准和代码哈希进入 manifest；
-- [ ] 正式输入不使用 `latest`，完整 run 不覆盖；
-- [ ] hard data/PIT/execution/accounting 错误不可被收益覆盖；
-- [ ] wheel clean-install、资源读取、CLI、fixture run 和 replay 全部通过；
-- [ ] 模板中无真实业务参数、凭证、账户、路径和生产数据；
-- [ ] CURRENT_STATE 只描述真实能力，重大语义变化有决定记录。
+- [x] `research-objective`、`strategy-project`、`account-skeleton` 的用途和 Gate 无重叠歧义
+  （见 [`templates/README.md`](../../templates/README.md) 选择表）；
+- [x] 生成项目不依赖 `investment-platform` 运行（生成后只依赖 `quant-core`，试生成在独立 venv 中
+  完整跑通验证）；
+- [x] 生成项目之间无 import，唯一平级依赖是固定版本 `quant-core`；
+- [x] core 不 import extension，策略不进入执行/会计/review（`tests/architecture/test_layering.py`）；
+- [x] 每个策略是自包含 package，新增策略无集中 registry 修改（namespace 发现，无集中 registry）；
+- [x] 五个公共 CLI 命令固定，`daily` 是唯一 scheduler 入口；
+- [x] candidate/active 由同一组合发布选择，不分裂主链（`daily`/`paper` 共用同一 workflow）；
+- [x] 配置声明文件有 schema、版本、稳定哈希和完整来源（四层合并 + `config_sha256` + `sources`）；
+- [x] `--plan` 经测试为零业务副作用（`check_template_generation.py` 显式断言 `var/` 未被创建）；
+- [x] 精确策略版本、配置、数据、批准和代码哈希进入 manifest；
+- [x] 正式输入不使用 `latest`，完整 run 不覆盖（`find_release_for` 按 PIT 精确匹配并拒绝歧义；
+  `RunConflictError`）；
+- [x] hard data/PIT/execution/accounting 错误不可被收益覆盖（准入判定 fail-closed，硬错误短路）；
+- [x] wheel clean-install、资源读取、CLI、fixture run 和 replay 全部通过（两个独立命名/输出模型
+  的生成项目各自验证）；
+- [x] 模板中无真实业务参数、凭证、账户、路径和生产数据（fixture 全部显式标注、测试签名密钥明确
+  标注为不安全占位）；
+- [x] CURRENT_STATE 只描述真实能力，重大语义变化有决定记录（见生成项目
+  `docs/operations/CURRENT_STATE.md` 与[决定记录 0001](decision-0001-multi-strategy-per-project.md)）。
 
 准入相关（与[策略准入框架（项目侧）](strategy-admission-framework.md)第 16.2 节共同生效）：
 
-- [ ] 工程、数据、经济三轨结论分开产出，项目不能自签生命周期状态或资本授权；
-- [ ] 角色、`project_state`、生命周期状态、G/E 等级只有一张映射表，项目未发明新词汇；
-- [ ] 每项检查有成对阈值和中间区间，聚合 fail-closed 且有测试；
-- [ ] `reason_codes` 是登记过的稳定枚举，决策台账可机器查询；
-- [ ] `period_spec` 与 RuleSet 是版本化文件，阈值放宽只能通过新 `rule_set_id`；
-- [ ] `freeze_id` 覆盖 card/profile/ruleset/metrics/period/依赖/数据快照/基准组合，且不可覆盖写；
-- [ ] 准入运行的幂等键包含 `freeze_id`；
-- [ ] 门槛延后只能事先声明、只覆盖经济类门槛、带 owner 与到期、可统计；
-- [ ] 生命周期转移合法性受测，每次转移有签名批准与有效期，过期批准不得增加敞口；
-- [ ] 判定可脱离数据环境重放，证据包满足 `EvidenceRef` 必填项。
+- [x] 工程、数据、经济三轨结论分开产出，项目不能自签生命周期状态或资本授权（`admission approve`
+  只验证外部签名并记录，不生成签名）；
+- [x] 角色、`project_state`、生命周期状态、G/E 等级只有一张映射表，项目未发明新词汇（见
+  [策略准入框架（项目侧）](strategy-admission-framework.md)第 4 节；模板的 11 态生命周期直接
+  复用该表右侧一列）；
+- [x] 每项检查有成对阈值和中间区间，聚合 fail-closed 且有测试；
+- [x] `reason_codes` 是登记过的稳定枚举，决策台账可机器查询（`admission/reason_codes.py` +
+  `decision_ledger.csv`）；
+- [x] `period_spec` 与 RuleSet 是版本化文件，阈值放宽只能通过新 `rule_set_id`；
+- [x] `freeze_id` 覆盖 card/profile/ruleset/metrics/period/依赖/数据快照/基准组合，且不可覆盖写
+  （`dependency_lock_sha256` 取自当前环境已安装版本，不是独立锁文件机制——见生成项目
+  CURRENT_STATE 的已知简化）；
+- [x] 准入运行的幂等键包含 `freeze_id`（准入产物以 `freeze_id=` 目录发布，重复输入命中同一
+  `freeze_id` 而不是生成新目录，等价于把 `freeze_id` 作为幂等键）；
+- [x] 门槛延后只能事先声明、只覆盖经济类门槛、带 owner 与到期、可统计（`declare_deferral` +
+  `active_deferred_gates` + `expired_deferrals`；`NonDeferrableGateError` 拒绝非 allowlist 域）；
+- [x] 生命周期转移合法性受测，每次转移有签名批准与有效期，过期批准不得增加敞口；
+- [x] 判定可脱离数据环境重放，证据包满足 `EvidenceRef` 必填项（缺项时 `effective_evidence_level`
+  强制降级为 `O-` 前缀）。
 
 ## 25. 最终原则
 

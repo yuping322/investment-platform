@@ -1,0 +1,10 @@
+# Fixture period_spec -- fits inside the fixture_prices window
+# (2026-01-02 through 2026-02-26, 40 sessions) with enough warmup before
+# validation starts for the fixture strategy's momentum window. Replace
+# before any non-fixture use.
+spec_id: fixture_periods/1.0
+research: ["2026-01-02", "2026-01-15"]
+validation: ["2026-01-26", "2026-02-05"]
+lockbox: ["2026-02-09", "2026-02-19"]
+forward_start: "2026-02-20"
+boundary_convention: research_owns_shared_session

@@ -1,0 +1,42 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "{{core_package}}"
+version = "0.1.0"
+description = "{{project_id}} core framework: CLI, discovery, workflows, admission and lifecycle mechanism"
+requires-python = ">=3.11"
+dependencies = [
+    "PyYAML>=6.0",
+    "pandas>=2.1",
+    "numpy>=1.26,<2.5",
+    "quant-core @ git+https://github.com/yuping322/quant-core.git@00c447bf43f387ab3978a795e2c23b477e3fc42f",
+]
+
+[project.scripts]
+{{cli_name}} = "{{core_package}}.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/{{core_package}}"]
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.pytest.ini_options]
+# tests/ is the project-level suite (architecture, contracts, integration,
+# fixtures); extensions/src is included so each strategy package's own
+# tests/ directory runs as part of the same `pytest -q .` invocation.
+testpaths = ["tests", "extensions/src"]
+pythonpath = ["."]
+markers = [
+    "integration: slower tests that build wheels or spin up a throwaway venv",
+]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
+ignore = ["E402"]

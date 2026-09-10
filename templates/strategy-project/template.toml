@@ -1,0 +1,37 @@
+[template]
+name = "strategy-project"
+version = "1.0.0"
+description = "Multi-candidate strategy project scaffold: unified CLI, admission framework, immutable runs"
+design_doc = "docs/architecture/strategy-project-template-system.md"
+admission_doc = "docs/architecture/strategy-admission-framework.md"
+
+# Placeholders are literal `{{name}}` tokens that appear both in file/directory
+# names and inside file contents anywhere under this template directory
+# (excluding this file and TEMPLATE.md). scripts/scaffold_strategy_project.py
+# validates each value against `pattern` (when present) or `choices`, then
+# replaces every occurrence.
+
+[placeholders.project_id]
+description = "Unique project identifier, snake_case; used in run manifests, docs and idempotency keys"
+pattern = "^[a-z][a-z0-9_]*$"
+
+[placeholders.core_package]
+description = "Python package name for the core framework distribution (the 'core' wheel)"
+pattern = "^[a-z][a-z0-9_]*$"
+
+[placeholders.extension_package]
+description = "Python package name for the business extensions distribution (the 'extensions' wheel)"
+pattern = "^[a-z][a-z0-9_]*$"
+
+[placeholders.cli_name]
+description = "CLI executable name, kebab-case"
+pattern = "^[a-z][a-z0-9-]*$"
+
+[placeholders.strategy_output_model]
+description = "Project-level strategy output contract; fixes what every strategy package returns"
+choices = ["target_portfolio", "signal_batch"]
+default = "target_portfolio"
+
+[placeholders.asset_domain]
+description = "Free-text asset domain label, used only in generated docs (no runtime meaning)"
+default = "unspecified"

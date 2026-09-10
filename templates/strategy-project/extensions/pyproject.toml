@@ -1,0 +1,29 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "{{extension_package}}"
+version = "0.1.0"
+description = "{{project_id}} business extensions: strategies, data sources, policies, resources"
+requires-python = ">=3.11"
+dependencies = [
+    "{{core_package}}==0.1.0",
+    "PyYAML>=6.0",
+    "pandas>=2.1",
+    "numpy>=1.26,<2.5",
+    "quant-core @ git+https://github.com/yuping322/quant-core.git@00c447bf43f387ab3978a795e2c23b477e3fc42f",
+]
+
+[project.entry-points."{{core_package}}.strategies"]
+{{extension_package}} = "{{extension_package}}.strategies"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/{{extension_package}}"]
+
+[tool.hatch.metadata]
+allow-direct-references = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
