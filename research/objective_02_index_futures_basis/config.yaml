@@ -1,7 +1,9 @@
 objective: index_futures_basis
-fixture: deterministic_v0
+data_mode: real_required
 contracts: [IF.NEAR, IF.FAR]
-execution: next_session_close_proxy
+contract_discovery: cffex_daily_listing
+settlement_source: cffex_official_daily
+execution: next_session_open
 cost_bps_one_way: 5
 entry_z: 0.5
-status: fixture_validated_permissions_pending
+status: real_data_validated_research_only

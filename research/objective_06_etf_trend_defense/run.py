@@ -2,20 +2,28 @@ from __future__ import annotations
 
 import json
 
+from research.real_data.runner import add_data_evidence, load_objective_data, parse_objective_args
+from research.testing.fixtures import make_fixture
+
 from .backtest import run_backtest
-from .data import make_fixture, prepare_data
+from .data import prepare_data
 from .report import summarize
 from .strategy import generate_targets
-from research.real_data.runner import load_objective_data, parse_objective_args
 
 
 def main() -> int:
     args = parse_objective_args("06")
-    prepared = prepare_data(make_fixture()) if args.fixture else load_objective_data("06", args.start, args.end)
+    prepared = (
+        prepare_data(make_fixture("06"))
+        if args.fixture
+        else load_objective_data(
+            "06", args.start, args.end, refresh=args.refresh, cache_ttl_hours=args.cache_ttl_hours
+        )
+    )
     targets = generate_targets(prepared)
     result = run_backtest(prepared, targets)
     output = summarize(result)
-    output["data_mode"] = "fixture" if args.fixture else "real"
+    add_data_evidence(output, prepared, fixture=args.fixture)
     print(json.dumps(output, ensure_ascii=False, indent=2))
     return 0
 

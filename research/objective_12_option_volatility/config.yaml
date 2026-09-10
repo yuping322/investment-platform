@@ -1,6 +1,7 @@
 objective: option_volatility
-fixture: deterministic_v0
-execution: next_session_mark_proxy
-cost_bps_one_way: 35
-max_option_weight: 0.25
-status: fixture_validated_option_chain_pending
+data_mode: real_required
+execution: next_session_open
+execution_cost: observed_bid_ask_half_spread_required
+max_option_weight: 0.125
+rate_curve: chinabond_government_3m_6m_1y
+status: market_data_validated_evaluation_blocked_without_historical_quotes

@@ -1,8 +1,10 @@
 objective: cross_asset_trend
-fixture: deterministic_v0
+data_mode: real_required
 decision_frequency: daily
-execution: next_session_mark
+execution: next_session_open
 cost_bps_one_way: 8
 window: 20
 risk_budget: 0.8
-status: fixture_validated_contract_data_pending
+universe_snapshot_frequency: weekly
+universe_source: sse_historical_fund_shares
+status: real_data_validated_research_only

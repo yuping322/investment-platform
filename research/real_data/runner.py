@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
-import importlib
 import argparse
+import importlib
 from collections.abc import Callable
+from typing import Any
 
 import pandas as pd
 
 from . import akshare_backend as real
-
+from .quality import describe_real_data, validate_real_data
 
 REAL_RANGES: dict[str, tuple[str, str]] = {
     "01": ("20240101", "20240331"),
@@ -20,10 +21,10 @@ REAL_RANGES: dict[str, tuple[str, str]] = {
     "06": ("20240101", "20240331"),
     "07": ("20240101", "20240331"),
     "08": ("20240101", "20240331"),
-    "09": ("20260901", "20260907"),
-    "10": ("20260901", "20260907"),
+    "09": ("20260901", "20260908"),
+    "10": ("20260901", "20260908"),
     "11": ("20250101", "20250930"),
-    "12": ("20260301", "20260907"),
+    "12": ("20260907", "20260908"),
 }
 
 ADAPTERS: dict[str, Callable[[str, str], pd.DataFrame]] = {
@@ -55,19 +56,38 @@ PREPARE_MODULES = {
 }
 
 
-def load_objective_data(label: str, start: str | None = None, end: str | None = None) -> pd.DataFrame:
+def load_objective_data(
+    label: str,
+    start: str | None = None,
+    end: str | None = None,
+    *,
+    refresh: bool = False,
+    cache_ttl_hours: float = 24.0,
+) -> pd.DataFrame:
     """Fetch and prepare real data for one objective using its project contract."""
     default_start, default_end = REAL_RANGES[label]
     start = start or default_start
     end = end or default_end
-    if label == "09":
-        raw = real.intraday_seasonality()
-    elif label == "12":
-        raw = real.option_volatility()
-    else:
-        raw = ADAPTERS[label](start, end)
+    with real.cache_settings(refresh=refresh, ttl_hours=cache_ttl_hours):
+        if label == "09":
+            raw = real.intraday_seasonality(start, end)
+        elif label == "12":
+            raw = real.option_volatility(start, end)
+        else:
+            raw = ADAPTERS[label](start, end)
+    lineage = raw.attrs.get("real_data")
     module = importlib.import_module(PREPARE_MODULES[label])
-    return module.prepare_data(raw)
+    prepared = module.prepare_data(raw)
+    if lineage is not None:
+        prepared.attrs["real_data"] = lineage
+    validate_real_data(prepared, label)
+    return prepared
+
+
+def add_data_evidence(output: dict[str, Any], data: pd.DataFrame, *, fixture: bool) -> None:
+    output["data_mode"] = "fixture" if fixture else "real"
+    if not fixture:
+        output["data_evidence"] = describe_real_data(data)
 
 
 def parse_objective_args(label: str) -> argparse.Namespace:
@@ -81,4 +101,11 @@ def parse_objective_args(label: str) -> argparse.Namespace:
     parser.add_argument("--fixture", action="store_true", help="use deterministic test data")
     parser.add_argument("--start", default=default_start)
     parser.add_argument("--end", default=default_end)
+    parser.add_argument("--refresh", action="store_true", help="ignore cache and fetch again")
+    parser.add_argument(
+        "--cache-ttl-hours",
+        type=float,
+        default=24.0,
+        help="maximum cache age in hours (0 always refreshes)",
+    )
     return parser.parse_args()

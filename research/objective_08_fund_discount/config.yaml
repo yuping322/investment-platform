@@ -1,6 +1,7 @@
 objective: fund_discount
-fixture: deterministic_v0
+data_mode: real_required
 execution: next_session_open
 cost_bps_one_way: 10
 discount_threshold: -0.01
-status: fixture_validated_redemption_pending
+instrument_selection: largest_point_in_time_sse_etf_by_fund_shares
+status: real_data_validated_research_only

@@ -1,6 +1,9 @@
 objective: ah_relative_value
-fixture: deterministic_v0
-execution: next_session_pair_proxy
-cost_bps_one_way: 25
+data_mode: real_required
+execution: next_session_open_long_only
+a_cost_bps_one_way: 8
+h_cost_bps_one_way: 20
+fx_cost: actual_boc_hkd_cny_half_spread
+corporate_actions: actual_ex_dates_and_cash_stock_distributions
 window: 20
-status: fixture_validated_permissions_pending
+status: real_data_validated_research_only

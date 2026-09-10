@@ -1,9 +1,9 @@
 """Run all twelve deterministic research fixtures in the documented order."""
+
 from __future__ import annotations
 
 import importlib
 import sys
-
 
 PROJECTS = [
     "research.objective_06_etf_trend_defense.run",

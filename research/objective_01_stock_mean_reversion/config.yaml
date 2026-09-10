@@ -1,8 +1,10 @@
 objective: stock_mean_reversion
-fixture: deterministic_v0
+data_mode: real_required
 decision_frequency: daily
 execution: next_session_open
 cost_bps_one_way: 30
 window: 10
 top_n: 2
-status: fixture_validated_real_data_pending
+daily_universe_size: 12
+minimum_listing_age_days: 120
+status: real_data_validated_research_only

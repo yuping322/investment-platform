@@ -1,7 +1,8 @@
 objective: quality_shareholder_return
-fixture: deterministic_v0
+data_mode: real_required
 decision_frequency: every_20_sessions
 execution: next_session_open
 cost_bps_one_way: 12
 top_n: 3
-status: fixture_validated_financial_pit_pending
+announcement_availability: next_calendar_day_0800_asia_shanghai
+status: real_data_validated_research_only

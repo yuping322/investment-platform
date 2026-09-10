@@ -1,34 +1,18 @@
 from __future__ import annotations
 
-import numpy as np
 import pandas as pd
 
 
-SYMBOLS = tuple(f"EV.{i:02d}" for i in range(6))
-
-
-def make_fixture(n_days: int = 120) -> pd.DataFrame:
-    dates = pd.bdate_range("2021-03-01", periods=n_days)
-    rows = []
-    for i, symbol in enumerate(SYMBOLS):
-        close = 50 + i * 2 + np.arange(n_days) * (0.015 + i * 0.001) + 0.4 * np.sin(np.arange(n_days) / 8 + i)
-        for j, date in enumerate(dates):
-            event = j % 20 == (i % 5)
-            known = date.tz_localize("Asia/Shanghai") + pd.Timedelta(hours=17 if event else 16)
-            rows.append({
-                "trade_date": date,
-                "instrument_id": symbol,
-                "open": float(close[j] * (1 + 0.001 * np.cos(j + i))),
-                "close": float(close[j]),
-                "event_available": event,
-                "event_strength": float(0.08 + i * 0.01) if event else 0.0,
-                "known_at": known,
-            })
-    return pd.DataFrame(rows)
-
-
 def prepare_data(raw: pd.DataFrame) -> pd.DataFrame:
-    required = {"trade_date", "instrument_id", "open", "close", "event_available", "event_strength", "known_at"}
+    required = {
+        "trade_date",
+        "instrument_id",
+        "open",
+        "close",
+        "event_available",
+        "event_strength",
+        "known_at",
+    }
     if missing := required.difference(raw.columns):
         raise ValueError(f"missing columns: {sorted(missing)}")
     frame = raw.copy()

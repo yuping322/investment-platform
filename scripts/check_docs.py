@@ -62,9 +62,7 @@ def main() -> int:
     errors: list[str] = []
     documents = sorted(ROOT.rglob("*.md"))
     contents = {document: document.read_text(encoding="utf-8") for document in documents}
-    anchor_cache = {
-        document: markdown_anchors(text) for document, text in contents.items()
-    }
+    anchor_cache = {document: markdown_anchors(text) for document, text in contents.items()}
 
     for document, text in contents.items():
         fences = sum(line.startswith("```") for line in text.splitlines())
@@ -79,9 +77,7 @@ def main() -> int:
             path_text = unquote(path_part)
             resolved = document if not path_text else (document.parent / path_text).resolve()
             if not resolved.exists():
-                errors.append(
-                    f"{document.relative_to(ROOT)}: missing local link {raw_target!r}"
-                )
+                errors.append(f"{document.relative_to(ROOT)}: missing local link {raw_target!r}")
                 continue
             if separator and resolved.suffix.lower() == ".md":
                 decoded_fragment = unquote(fragment).lower()
@@ -90,15 +86,13 @@ def main() -> int:
                     anchors = markdown_anchors(resolved.read_text(encoding="utf-8"))
                 if decoded_fragment not in anchors:
                     errors.append(
-                        f"{document.relative_to(ROOT)}: missing heading anchor "
-                        f"{raw_target!r}"
+                        f"{document.relative_to(ROOT)}: missing heading anchor {raw_target!r}"
                     )
 
         for phrase, explanation in FORBIDDEN_CONFLICTS.items():
             if phrase in text:
                 errors.append(
-                    f"{document.relative_to(ROOT)}: forbidden stale rule {phrase!r}; "
-                    f"{explanation}"
+                    f"{document.relative_to(ROOT)}: forbidden stale rule {phrase!r}; {explanation}"
                 )
 
     for relative in NORMATIVE_DOCUMENTS:
@@ -117,11 +111,11 @@ def main() -> int:
             errors.append(f"{relative}: missing supersedes record")
 
     objective_root = ROOT / "docs/profit_objectives"
-    objectives = sorted(
-        [*objective_root.glob("0[1-9]_*.md"), *objective_root.glob("1[0-2]_*.md")]
-    )
+    objectives = sorted([*objective_root.glob("0[1-9]_*.md"), *objective_root.glob("1[0-2]_*.md")])
     if len(objectives) != 12:
-        errors.append(f"docs/profit_objectives: expected 12 objective documents, got {len(objectives)}")
+        errors.append(
+            f"docs/profit_objectives: expected 12 objective documents, got {len(objectives)}"
+        )
     for objective in objectives:
         text = contents[objective]
         if "../assessments/profit-objectives-review.md" not in text:

@@ -63,6 +63,7 @@ quant-core                       无状态、可独立测试的计算零件
 - [共同研究、准入与生产框架](docs/profit_objectives/00_common_framework.md)
 - [可盈利目标目录](docs/profit_objectives/README.md)
 - [十二类目标的当前证据复核](docs/assessments/profit-objectives-review.md)
+- [十二类真实数据重构与运行审计（2026-09-09）](docs/assessments/real-data-run-20260909.md)
 - [quant-core 使用边界](docs/architecture/quant-core-boundary.md)
 - [跨仓库共同约定](docs/architecture/repo-conventions.md)
 - [生产账户参考设计](docs/architecture/trading-account-framework-design.md)
@@ -72,8 +73,9 @@ quant-core                       无状态、可独立测试的计算零件
 
 ## 当前实现
 
-十二个 `research/objective_*` 目录现在都包含确定性夹具、最小策略、成本后回测、测试和首轮决定。
-它们用于验证研究框架和 `quant-core` 边界，不代表十二个目标已经获得真实市场准入。
+十二个 `research/objective_*` 入口默认并强制校验真实数据血缘，最小策略和成本后回测直接消费真实
+市场观察。确定性夹具只保存在 `research/testing/`，用于单元测试和显式 smoke run，不再混在正式
+`data.py` 或 `project.py` 中。这些项目用于验证研究框架和 `quant-core` 边界，不代表已经获得生产准入。
 
 使用 Python 3.11+ 安装固定版本依赖后，可以运行：
 
@@ -83,8 +85,8 @@ pytest -q research
 python scripts/run_research_smoke.py
 ```
 
-每个项目的首轮 `STOP` 或 `CONTINUE` 只针对本地确定性夹具；真实数据、样本外、容量和前向证据仍需
-按各项目的 `decision.md` 逐项补齐。
+每个项目的默认 `STOP` 或 `CONTINUE` 来自真实数据；样本外、容量和前向证据仍需按各项目的
+`decision.md` 逐项补齐。`scripts/run_research_smoke.py` 的结果只验证代码不变量，不作为收益证据。
 
 ### 真实数据运行
 
@@ -95,7 +97,7 @@ python scripts/run_research_smoke.py
 uv pip install -e ".[real-data]"
 set -a; source /path/to/analysis_v2/.env; set +a
 python scripts/run_research_real.py --all
-# 生产准入审计：08–12 缺少生产级数据时 fail-closed
+# 生产准入审计：任何项目缺少生产级证据时 fail-closed
 python scripts/run_research_real.py --all --strict-production
 ```
 
@@ -107,9 +109,10 @@ python -m research.objective_01_stock_mean_reversion.run --fixture
 ```
 
 Token 只从环境变量读取；当前 Tushare Token 若不可用会明确报错，真实运行默认不依赖它。各项目的
-真实数据窗口、数据覆盖和仍需人工复核的假设见运行输出；08 已使用历史 ETF 单位 NAV，
-12 仍使用期权收盘价反推隐含波动率，09 只使用供应商当前可提供的分钟窗口，这些结果不能直接视为生产级
-交易证据。
+真实数据窗口、观察字段、派生字段、可用时点规则和数据集名称均随运行结果输出。08 使用动态选出的
+ETF 与历史单位 NAV；11 接入真实公司行为、双市场日历和换汇价差；12 使用完整官方结算链与中债
+国债曲线，但没有历史可执行 bid/ask 时会阻断 P&L；09 只使用供应商当前可提供的分钟窗口。这些结果
+不能直接视为生产级交易证据。
 
 ## 原则
 

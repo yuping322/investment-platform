@@ -12,9 +12,16 @@ def generate_targets(
 ) -> pd.DataFrame:
     if window <= 1 or top_n <= 0:
         raise ValueError("window and top_n must be positive")
-    prices = prepared.pivot(index="trade_date", columns="instrument_id", values="close").sort_index()
+    prices = prepared.pivot(
+        index="trade_date", columns="instrument_id", values="close"
+    ).sort_index()
     momentum_panel = prices.apply(lambda series: momentum(series, window=window))
     absolute_trend = prices > prices.rolling(window=window, min_periods=window).mean()
+    eligibility = (
+        prepared.pivot(index="trade_date", columns="instrument_id", values="eligible")
+        .reindex_like(prices)
+        .fillna(False)
+    )
     ranks = cross_rank(momentum_panel)
     next_sessions = next_session_map(prepared)
     rows: list[dict[str, object]] = []
@@ -22,7 +29,9 @@ def generate_targets(
         effective = next_sessions.get(decision_at)
         if effective is None:
             continue
-        valid = score_row[absolute_trend.loc[decision_at]].dropna()
+        valid = score_row[
+            absolute_trend.loc[decision_at] & eligibility.loc[decision_at]
+        ].dropna()
         chosen = valid[valid >= threshold].sort_values(ascending=False).head(top_n).index.tolist()
         weights = {symbol: 1.0 / len(chosen) for symbol in chosen} if chosen else {}
         for symbol in prices.columns:

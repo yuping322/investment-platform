@@ -1,7 +1,10 @@
 objective: intraday_seasonality
-fixture: deterministic_v0
-execution: next_minute
+data_mode: real_required
+execution: next_observed_bar
 cost_bps_one_way: 2
 entry_bar: 2
 exit_bar: 5
-status: fixture_validated_tick_data_pending
+candidate_size: 12
+daily_pool_size: 3
+selection_metric: prior_session_turnover
+status: real_data_validated_research_only

@@ -1,8 +1,10 @@
 objective: industry_regime
-fixture: deterministic_v0
-decision_frequency: daily_proxy
+data_mode: real_required
+decision_frequency: daily
 execution: next_session_open
 cost_bps_one_way: 15
 window: 15
 top_n: 2
-status: fixture_validated_taxonomy_pending
+constituent_source: sw_current_members_with_inclusion_dates
+historical_removal_dates_available: false
+status: real_data_validated_research_only

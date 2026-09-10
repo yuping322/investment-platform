@@ -2,10 +2,10 @@
 
 This checks repository organization and the real-data entrypoint contract.
 """
+
 from __future__ import annotations
 
 from pathlib import Path
-
 
 ROOT = Path(__file__).resolve().parents[1]
 RESEARCH = ROOT / "research"
@@ -42,7 +42,27 @@ def main() -> int:
         or "parse_objective_args" not in (RESEARCH / name / "run.py").read_text(encoding="utf-8")
     ]
     if real_entrypoint_missing:
-        raise SystemExit(f"run.py must expose real data entrypoint: {', '.join(real_entrypoint_missing)}")
+        raise SystemExit(
+            f"run.py must expose real data entrypoint: {', '.join(real_entrypoint_missing)}"
+        )
+    mixed_fixture_code = [
+        str(path.relative_to(RESEARCH))
+        for name in EXPECTED
+        for path in (RESEARCH / name).glob("*.py")
+        if "def make_fixture" in path.read_text(encoding="utf-8")
+    ]
+    if mixed_fixture_code:
+        raise SystemExit(
+            "synthetic fixture code must stay in research/testing: " + ", ".join(mixed_fixture_code)
+        )
+    non_real_configs = [
+        name
+        for name in EXPECTED
+        if "data_mode: real_required"
+        not in (RESEARCH / name / "config.yaml").read_text(encoding="utf-8")
+    ]
+    if non_real_configs:
+        raise SystemExit(f"config must require real data: {', '.join(non_real_configs)}")
     print(f"research project charters: {len(EXPECTED)}")
     return 0
 
