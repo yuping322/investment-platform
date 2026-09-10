@@ -1,0 +1,24 @@
+# Fixture RuleSet -- deliberately loose gates so the fixture chain can
+# reach Promote/Watch/Reject depending on the noisy fixture data. Replace
+# before any non-fixture use; do not tune these to make a real strategy
+# pass.
+rule_set_id: fixture_rules/1.0
+metrics_version: fixture_metrics/1.0
+gates:
+  validation_net_sharpe:
+    promote: 0.3
+    reject: -0.5
+    higher_is_better: true
+    reject_reason: return_gate_failed
+    defer_reason: return_gate_deferred
+  lockbox_net_sharpe:
+    promote: 0.3
+    reject: -0.5
+    higher_is_better: true
+    reject_reason: return_gate_failed
+    defer_reason: return_gate_deferred
+  max_drawdown:
+    promote: -0.30
+    reject: -0.60
+    higher_is_better: true
+    reject_reason: risk_drawdown_exceeded

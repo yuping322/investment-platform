@@ -1,0 +1,16 @@
+# Data requirements: fixture_momentum v1
+strategy_id: fixture_momentum
+strategy_version: v1
+required_sources:
+  - source_id: fixture_prices
+    source_version: v1
+    fields: [close]
+    symbols: [FXA, FXB, FXC, FXD]
+    min_warmup_sessions: 15
+pit:
+  known_at_rule: same_session_close
+  known_at_field: known_at
+blocking: strategy_only
+# strategy_only: missing data blocks only this strategy's output, not the
+# whole run. A portfolio/risk-required source would instead set
+# blocking: run.

@@ -1,12 +1,12 @@
 # investment-platform
 
-> 状态：Accepted v1.1
+> 状态：Accepted v1.2
 >
-> 生效日期：2026-09-05
+> 生效日期：2026-09-10
 >
 > 所有者：`investment-platform` 维护者
 >
-> 取代：2026-09-04 前未版本化的首页规则
+> 取代：v1.1（2026-09-05）；本次只新增文档入口并修正一处失效链接，不改变任何规则
 
 `investment-platform` 是投资研究工作区：保存候选收益目标、研究项目、证据评估、账户边界和
 组合决策。日常工作的默认单位不是“平台功能”，而是一个小型、可证伪的策略研究项目。
@@ -70,6 +70,10 @@ quant-core                       无状态、可独立测试的计算零件
 - [跨账户资本协调与组合发布](docs/architecture/portfolio-coordination.md)
 - [系统全景](docs/architecture/system-landscape.md)
 - [十二类研究实现验证计划](docs/architecture/research-framework-validation.md)
+- [模板目录与选择表](templates/README.md)
+- [策略准入框架（项目侧）](docs/architecture/strategy-admission-framework.md)
+- [策略方向项目模板体系设计](docs/architecture/strategy-project-template-system.md)
+- [决定记录 0001：一个项目允许多个候选策略](docs/architecture/decision-0001-multi-strategy-per-project.md)
 
 ## 当前实现
 
@@ -90,7 +94,7 @@ python scripts/run_research_smoke.py
 
 ### 真实数据运行
 
-真实数据入口是[run_research_real.py](/Users/yuping/Downloads/git/investment-platform/scripts/run_research_real.py)，
+真实数据入口是 [`scripts/run_research_real.py`](scripts/run_research_real.py)，
 默认使用 AKShare，并将原始结果缓存到 `data/real_cache/`（该目录不入库）：
 
 ```bash
@@ -135,6 +139,12 @@ ETF 与历史单位 NAV；11 接入真实公司行为、双市场日历和换汇
 6. [跨账户资本协调与组合发布](docs/architecture/portfolio-coordination.md)定义平台侧准入决定与资本发布；
 7. [系统全景](docs/architecture/system-landscape.md)定义现有资产的层次、所有权和处置决定；
 8. 目标文档定义候选机制，不保存可变化的当前证据等级；[证据复核](docs/assessments/profit-objectives-review.md)是带来源的证据快照。
+
+[策略准入框架（项目侧）](docs/architecture/strategy-admission-framework.md)、
+[策略方向项目模板体系设计](docs/architecture/strategy-project-template-system.md)和
+[决定记录 0001](docs/architecture/decision-0001-multi-strategy-per-project.md)已于 Batch 0 通过，
+补充到权威顺序第 5 位之后：它们约束获准进入 G5 之后、由模板生成的策略项目，不改变第 1–4 位
+文档对 G0–G4 研究项目和 `quant-core` 边界的约束。
 
 `Accepted` 文档是当前规范，`Draft` 只提供建议，不产生约束。Accepted 文档发生语义变化时必须
 提升文档版本、记录日期并同步所有低位引用；被替代的规则要明确写出 supersedes 关系，不能只在

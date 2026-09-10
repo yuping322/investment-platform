@@ -1,0 +1,43 @@
+# Strategy card: fixture_momentum v1
+# This is a fixture card. Replace it (and the strategy) with a real one
+# before any non-fixture run.
+strategy_id: fixture_momentum
+strategy_version: v1
+api_version: strategy_api/1.0
+code_entry: "{{extension_package}}.strategies.fixture_momentum.implementation:build"
+family_id: fixture_family
+parent_version: null
+owner: template-default
+economic_logic: >
+  Fixture only. Cross-sectional momentum over a synthetic four-symbol
+  universe with per-symbol fixed drift, used to prove the vertical chain
+  works end to end.
+universe:
+  source: fixture_prices/v1
+  symbols: [FXA, FXB, FXC, FXD]
+direction: long_only
+decision_frequency: daily
+signal_timestamp: as_of_close
+holding_period:
+  median_sessions: 5
+  min_sessions: 1
+  max_sessions: 20
+execution:
+  entry_model: next_open
+  exit_model: next_open
+  order_type: market
+score_semantics:
+  score: cross_sectional_rank
+  rank_pct: "quant_core.factors.cross_section.cross_rank output, [0, 1]"
+  target_weight: equal_weight_over_selected_top_k
+risk_caps:
+  single_symbol_max_weight: 0.5
+  industry_max_weight: null
+capacity:
+  participation_rate_cap: null
+  note: fixture universe has no real ADV; capacity is not applicable
+data_requirements_ref: data_requirements/v1.yaml
+change_log:
+  - version: v1
+    date: "2026-09-10"
+    change: initial fixture card
