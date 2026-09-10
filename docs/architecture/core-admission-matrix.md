@@ -1,5 +1,12 @@
 # `quant-core` 能力准入矩阵
 
+本文的“准入”指**能力准入**：一段计算是否进入 `quant-core`。它与另外两种准入无关：
+
+- **策略准入**：一个 `(strategy_id, version)` 能否进入 paper/shadow/live，见
+  [策略准入框架（项目侧）](strategy-admission-framework.md)与[跨账户资本协调与组合发布](portfolio-coordination.md)；
+- **数据准入**：一个数据集/字段能否用于正式结论，见
+  [共同研究、准入与生产框架](../profit_objectives/00_common_framework.md)第 5 节。
+
 本表记录十二个研究项目实际消费到的 core 能力。`validated` 表示已有确定性测试和多个消费者，
 不表示所有项目都已通过真实市场证据。
 
