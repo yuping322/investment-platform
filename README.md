@@ -72,6 +72,7 @@ quant-core                       无状态、可独立测试的计算零件
 - [十二类研究实现验证计划](docs/architecture/research-framework-validation.md)
 - [模板目录与选择表](templates/README.md)
 - [策略准入框架（项目侧）](docs/architecture/strategy-admission-framework.md)
+- [Review 板契约：跨项目统一口径](docs/architecture/review-board-contract.md)
 - [策略方向项目模板体系设计](docs/architecture/strategy-project-template-system.md)
 - [决定记录 0001：一个项目允许多个候选策略](docs/architecture/decision-0001-multi-strategy-per-project.md)
 

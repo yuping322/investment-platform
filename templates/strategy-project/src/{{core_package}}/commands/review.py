@@ -12,6 +12,11 @@ def main(argv: list[str] | None = None) -> int:
         description="Read-only review of a published run -- never calls strategy code"
     )
     parser.add_argument("--run-id", required=True)
+    parser.add_argument(
+        "--period-spec", default="fixture_periods",
+        help="named period_spec the period board is evaluated against (optional: an unknown "
+             "name leaves the period board empty rather than failing the whole review)",
+    )
     add_common_arguments(parser)
     args = parser.parse_args(argv)
 
@@ -23,12 +28,13 @@ def main(argv: list[str] | None = None) -> int:
         # lists no targets.
         return emit_plan(
             command="review", config=config, resolved_config=merged, sources=sources,
-            trade_date=None, stages=["read_manifest"], targets=[],
+            trade_date=None, stages=["read_manifest", "build_review_boards"], targets=[],
         )
 
     try:
         summary = review_workflow.run(
-            project_root=root, runs_root=config.paths.runs_root, run_id=args.run_id
+            project_root=root, runs_root=config.paths.runs_root, run_id=args.run_id,
+            period_spec_name=args.period_spec,
         )
     except review_workflow.RunNotFoundError as exc:
         print(json.dumps({"status": "BLOCKED", "reason": str(exc)}))
@@ -37,6 +43,8 @@ def main(argv: list[str] | None = None) -> int:
     print(json.dumps({
         "run_id": summary.run_id, "trade_date": summary.trade_date, "status": summary.status,
         "strategy_local_status": summary.strategy_local_status, "daily_pnl": summary.daily_pnl,
+        "single_strategy_board": summary.single_strategy_board,
+        "period_board": summary.period_board, "yearly_board": summary.yearly_board,
     }))
     return 0
 

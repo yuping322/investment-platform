@@ -118,3 +118,70 @@
     共 39 项，测试总数从 62 升到 101。
 
 这些修复已经进入模板本体，不是留给使用者的已知问题。
+
+## 事故记录：`artifacts` 包曾经丢失（本 Batch 之前）
+
+在 Batch 7 开始前发现：`admission/__init__.py`、`workflows/daily.py`、`lifecycle/approval.py`
+等 12 个文件一直在 `from ..artifacts import ...`，但 `src/{{core_package}}/artifacts/` 包在仓库里
+**从未被提交过**——不是本文件漏记，是真实缺失。根因是仓库根 `.gitignore` 曾有一行未加前缀的
+`artifacts/`，在任意深度匹配同名目录，把这个包每次 `git add` 都静默排除在外；`CURRENT_STATE.md`
+早前"101 项 pytest 全绿"的记录因此描述了一个从未真正被提交、因而从未真正被运行过的状态。
+
+修复：`.gitignore` 该行改为 `/artifacts/`（仅锚定仓库根），并按其余模块的实际调用方（`sha256_json`/
+`canonical_json`/`installed_distributions`/`exit_code_for`/`RunStatus`/`StrategyLocalStatus`/
+`run_store.publish`/`run_store.load_manifest`）逐一重建了这个包。Batch 7 开始时用生成的临时项目
+（本地 `quant-core` 路径，绕开网络）先验证了重建后的 101 项测试全部通过，才开始下面的新增工作。
+
+**教训**：`.gitignore` 里任何不打算全局匹配的规则都必须锚定到仓库根（`/name/`），否则同名目录在
+仓库任意位置都会被静默吞掉且没有任何报错——这类问题不会被测试发现，因为文件从未存在于工作区，
+CI 也就无从针对它失败。
+
+## Batch 7 — Review 层与跨 run 仓位结转
+
+口径与设计见 [Review 板契约：跨项目统一口径](../../../../docs/architecture/review-board-contract.md)；
+本节只记录验证状态。
+
+上一轮 batch 只建成了准入链路（RuleSet/freeze/生命周期），`review` 从未真正实现——
+`tests/architecture/test_layering.py::test_review_never_imports_strategies_or_discovery_load_implementation`
+早就写好，等待一个从未出现的 `{{core_package}}.review` 包，这也是本 batch 的起点。
+
+- [x] `review/status.py`：六值 `evidence_status`（`ok`/`not_applicable`/`data_missing`/
+  `insufficient_sample`/`blocked`/`proxy`），`board_status`/`worst_status` 是唯一的判定入口
+- [x] `review/boards.py`：`performance_summary` 是全项目唯一的绩效口径入口，年化收益/Sharpe 固定为
+  **几何 + ddof=1**（`METRICS_VERSION`），全部委托 `quant_core.evaluation.performance`；样本低于
+  `MINIMUM_OBSERVATIONS`（20）返回 `None` 而不是 0.0
+- [x] `review/boards.py::label_period`：显式消费 `period_spec.boundary_convention` 解决相邻期间共享
+  边界日的归属，而不是让代码默认值悄悄决定（此前 `boundary_convention` 字段只被加载、从未被消费）
+- [x] `review/boards.py::period_board`：固定输出 research/validation/lockbox/forward 四行，即使某个
+  期间零观测也显式给出 `data_missing` 行，而不是让该期间从表里消失——"证据缺失"必须可见，不能被
+  "这行不存在"悄悄等同于通过
+- [x] `review/ledger.py`：`load_daily_ledger` 只读已发布 `COMPLETE` run 的 `daily_pnl`，拼成跨 run
+  长表；两个 run 对同一 `(strategy, trade_date)` 记录不同 `net_return` 时抛 `LedgerConflictError`，
+  不做"后写覆盖前写"的静默合并
+- [x] `accounting`：修复此前"仓位不跨 run 结转、`realized_pnl` 恒为 0"的已知限制——新增
+  `load_prior_position`（读取最近一次已发布 `COMPLETE` run 记录的 `target_weights`）与
+  `compute_daily_pnl` 的 mark-to-market 计算；两个 run 对同一前序交易日给出不同权重时抛
+  `AmbiguousPriorPositionError`
+- [x] `workflows/daily.py`：接入真实的 `prior_weights`/`prior_prices`，并把当日完整目标权重记入
+  manifest 的新字段 `target_weights`（独立于只记录*变化*标的的 `fills`，否则持仓不变的日子会在
+  下一次结转时丢失该标的）
+- [x] `admission/metrics.py`：Sharpe/最大回撤改为委托 `review.boards.performance_summary`，不再
+  各自调用 `quant_core.evaluation.performance` 并各自选择方法——此前 `admission` 用的是算术 Sharpe、
+  `review`（新建）用几何 Sharpe，同一个词在两个命令里是两个不同的数字
+- [x] `workflows/review.py` / `commands/review.py`：`review --run-id` 在原有单 run 摘要之外，
+  同时返回基于全部已发布 run 的 `single_strategy_board`/`period_board`/`yearly_board`
+- [x] 新增 35 项测试（contracts：`test_review_status.py`、`test_review_boards.py`、
+  `test_accounting.py`；integration：`test_review_ledger.py`，`test_vertical_chain.py` 新增仓位
+  结转端到端用例），测试总数从 101 升到 136，用本地 `quant-core` 路径生成的临时项目全绿
+
+已知限制（如实记录）：
+
+- 未实现 `execution_board`/`exposure_board`/`overlap_board`/`combination_board`——当前 fixture 的
+  执行模拟没有部分成交/拒单，也没有多策略持仓/暴露分组的真实数据可以诚实地驱动这些板，先不建立
+  无真实消费者的脚手架；等一个真实项目需要它们时再按同样的口径补齐；
+- `admission/metrics.py` 仍是买入持有窗口回测（策略在 validation 起点生成一次目标权重，整个窗口不
+  再调仓），不是读取 `review` 的真实逐日 run 历史；把 admission 评估改为消费真实发布历史是一个更大
+  的行为变更（会要求评估前已存在覆盖 validation+lockbox 的 `daily` 历史），这次只统一了两者的数值
+  口径，没有合并数据来源，留给下一次单独决定；
+- `schemas/run_manifest.schema.md` 中 `status` 字段此前错误地列出了从未被任何代码产生的
+  `FAILED`/`DEGRADED`，本 batch 已按 `artifacts.RunStatus` 的真实三值改正。

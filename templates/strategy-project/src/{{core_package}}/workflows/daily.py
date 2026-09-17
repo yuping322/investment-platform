@@ -19,7 +19,7 @@ import json
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from ..accounting import compute_daily_pnl
+from ..accounting import compute_daily_pnl, load_prior_position
 from ..artifacts import (
     RunStatus,
     StrategyLocalStatus,
@@ -142,17 +142,39 @@ def run(*, project_root: Path, config: AppConfig, trade_date: str, run_id: str) 
             )
 
     prices_as_of = view.closes.loc[trade_date]
+    # The immediately preceding session's closes, for marking a carried
+    # position to market. `view.closes` is the PIT-bounded slice up to and
+    # including `trade_date` (ascending), so the second-to-last row is the
+    # prior session; a window with only one row (this strategy's very
+    # first observable day) has no prior session to compare against.
+    prior_prices = view.closes.iloc[-2] if len(view.closes) >= 2 else None
+
     fills_by_strategy: dict[str, list] = {}
     daily_pnl_by_strategy: dict[str, dict] = {}
+    target_weights_by_strategy: dict[str, dict] = {}
     for key, result in strategy_outputs.items():
+        strategy_id, _, strategy_version = key.partition("@")
         weights = getattr(result, "weights", None) or {}
+        prior_weights = load_prior_position(
+            project_root, config.paths.runs_root, strategy_id=strategy_id,
+            strategy_version=strategy_version, before_trade_date=trade_date,
+        )
         fills = simulate_paper_fills(
-            target_weights=weights, prior_weights={}, prices_as_of=prices_as_of,
+            target_weights=weights, prior_weights=prior_weights, prices_as_of=prices_as_of,
             trade_date=trade_date,
         )
-        pnl = compute_daily_pnl(trade_date=trade_date, fills=fills)
+        pnl = compute_daily_pnl(
+            trade_date=trade_date, fills=fills, prior_weights=prior_weights,
+            prices_as_of=prices_as_of, prior_prices=prior_prices,
+        )
         fills_by_strategy[key] = [asdict(fill) for fill in fills]
         daily_pnl_by_strategy[key] = asdict(pnl)
+        # Recorded independently of `fills` (which only carries *changed*
+        # symbols): a position held unchanged across days must still be
+        # readable as "what this strategy was holding" by the next run's
+        # `load_prior_position`, not silently dropped because nothing
+        # traded.
+        target_weights_by_strategy[key] = dict(weights)
     stages.append("execution_simulation")
     stages.append("accounting")
 
@@ -172,6 +194,7 @@ def run(*, project_root: Path, config: AppConfig, trade_date: str, run_id: str) 
         "distributions": installed_distributions(),
         "fills": fills_by_strategy,
         "daily_pnl": daily_pnl_by_strategy,
+        "target_weights": target_weights_by_strategy,
         "status": RunStatus.COMPLETE.value,
     }
     idempotency_payload = {
