@@ -53,5 +53,6 @@ python scripts/check_template_generation.py
 - [小型策略研究项目规范](../docs/architecture/strategy-project-conventions.md)：G0–G4 研究代码边界；
 - [共同研究、准入与生产框架](../docs/profit_objectives/00_common_framework.md)：G0–G7、E0–E6 与默认准入门槛；
 - [策略准入框架（项目侧）](../docs/architecture/strategy-admission-framework.md)：项目侧准入证据、冻结、生命周期；
+- [Review 板契约：跨项目统一口径](../docs/architecture/review-board-contract.md)：`evidence_status`、绩效口径、period 边界、仓位结转在模板里的具体实现；
 - [跨账户资本协调与组合发布](../docs/architecture/portfolio-coordination.md)：平台侧准入决定与资本发布；
 - [生产账户参考设计](../docs/architecture/trading-account-framework-design.md)：G5 之后的账户能力参考。

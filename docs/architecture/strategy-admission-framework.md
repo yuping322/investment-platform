@@ -22,6 +22,7 @@
 - [小型策略研究项目规范](strategy-project-conventions.md)
 - [策略方向项目模板体系设计](strategy-project-template-system.md)
 - [`quant-core` 能力准入矩阵](core-admission-matrix.md)
+- [Review 板契约：跨项目统一口径](review-board-contract.md)
 
 ## 0. 权威关系
 

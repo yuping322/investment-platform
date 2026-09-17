@@ -2,16 +2,35 @@
 
 Simplified deliberately (single decision at the window start, no
 rebalancing) to keep the template's fixture chain small -- a real project
-replaces this with its actual walk-forward evaluation, but the interface
-(closes + weights + period -> a metrics dict consumed by a data-only judge)
-is the real shape to keep. Reuses quant-core's performance functions rather
-than reimplementing Sharpe/drawdown locally.
+replaces this with its actual walk-forward evaluation over the real
+published `daily`/`paper` ledger (see `review.load_daily_ledger`), but the
+interface (closes + weights + period -> a metrics dict consumed by a
+data-only judge) is the real shape to keep.
+
+Delegates the actual Sharpe/drawdown arithmetic to
+`review.boards.performance_summary` rather than calling
+`quant_core.evaluation.performance` a second time with its own defaults --
+before this, `admission` computed Sharpe with quant-core's *arithmetic*
+default while `review` boards used *geometric* (docs decision: geometric +
+ddof=1 project-wide), so the same word "Sharpe" silently meant two
+different numbers depending which command printed it. One metrics owner
+now: `review.boards.METRICS_VERSION`.
 """
 
 from __future__ import annotations
 
 import pandas as pd
-from quant_core.evaluation.performance import max_drawdown, sharpe_ratio
+
+from ..review.boards import performance_summary
+
+# `sharpe_ratio`'s own arithmetic-mode guard treats fewer than 2 points as
+# an unusable ratio; this call site keeps that same floor explicitly
+# (rather than review's much larger cross-run `MINIMUM_OBSERVATIONS`,
+# which is not the right bar for a single validation/lockbox window in the
+# tiny fixture period_spec) but reports it as `None` (insufficient), not a
+# misleadingly precise 0.0 -- `rule_set.compare` already treats `None` as
+# `INSUFFICIENT`.
+_MINIMUM_WINDOW_OBSERVATIONS = 2
 
 
 def portfolio_returns(closes: pd.DataFrame, weights: dict[str, float], start: str, end: str) -> pd.Series:
@@ -34,9 +53,10 @@ def compute_metrics(
     metrics: dict[str, float | None] = {}
     for label, (start, end) in (("validation", validation), ("lockbox", lockbox)):
         returns = portfolio_returns(closes, weights, start, end)
-        metrics[f"{label}_net_sharpe"] = (
-            float(sharpe_ratio(returns, periods_per_year=252.0)) if not returns.empty else None
-        )
+        summary = performance_summary(returns, minimum_observations=_MINIMUM_WINDOW_OBSERVATIONS)
+        metrics[f"{label}_net_sharpe"] = summary["sharpe"]
     full_returns = portfolio_returns(closes, weights, validation[0], lockbox[1])
-    metrics["max_drawdown"] = float(max_drawdown(full_returns)) if not full_returns.empty else None
+    metrics["max_drawdown"] = performance_summary(
+        full_returns, minimum_observations=_MINIMUM_WINDOW_OBSERVATIONS
+    )["max_drawdown"]
     return metrics

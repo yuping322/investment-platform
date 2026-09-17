@@ -6,10 +6,13 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from {{core_package}}.artifacts import RunStatus
 from {{core_package}}.artifacts.run_store import RunConflictError, publish
 from {{core_package}}.config import resolve
 from {{core_package}}.data.store import STAGING_DIR_NAME, AmbiguousReleaseError, find_release_for
+from {{core_package}}.strategy_api import PROJECT_OUTPUT_MODEL
 from {{core_package}}.workflows import daily as daily_workflow
 from {{core_package}}.workflows import data_refresh as data_refresh_workflow
 from {{core_package}}.workflows import review as review_workflow
@@ -64,6 +67,44 @@ def test_full_chain_daily_then_review(tmp_path: Path) -> None:
     assert summary.trade_date == TRADE_DATE
     assert summary.status == RunStatus.COMPLETE.value
     assert "fixture_momentum@v1" in summary.strategy_local_status
+
+
+@pytest.mark.skipif(
+    PROJECT_OUTPUT_MODEL != "target_portfolio",
+    reason=(
+        "position carry-forward has nothing to carry for signal_batch: the fixture chain's "
+        "known limitation (no signal-to-target conversion yet, see CURRENT_STATE.md) means "
+        "every run's weights -- and therefore target_weights -- are legitimately empty"
+    ),
+)
+def test_a_carried_position_marks_to_market_on_the_next_session(tmp_path: Path) -> None:
+    """First day: no prior run exists, so today's return is pure cost drag.
+    Second day: yesterday's recorded `target_weights` are carried forward
+    and marked to market, even though nothing traded (docs §13's former
+    "known fixture limitation" -- `realized_pnl` was always 0.0)."""
+    import json
+
+    config = _resolve(tmp_path)
+    data_refresh_workflow.run(project_root=tmp_path, config=config)
+
+    first = daily_workflow.run(
+        project_root=tmp_path, config=config, trade_date="2026-01-30", run_id="carry_day_1"
+    )
+    assert first.status == RunStatus.COMPLETE
+    first_manifest = json.loads(Path(first.manifest_path).read_text(encoding="utf-8"))
+    first_pnl = first_manifest["daily_pnl"]["fixture_momentum@v1"]
+    assert first_pnl["market_return"] == 0.0  # nothing was held overnight yet
+    assert first_manifest["target_weights"]["fixture_momentum@v1"]  # recorded regardless of fills
+
+    second = daily_workflow.run(
+        project_root=tmp_path, config=config, trade_date="2026-02-02", run_id="carry_day_2"
+    )
+    assert second.status == RunStatus.COMPLETE
+    second_manifest = json.loads(Path(second.manifest_path).read_text(encoding="utf-8"))
+    second_pnl = second_manifest["daily_pnl"]["fixture_momentum@v1"]
+    # Whatever the sign, a carried position against a moving fixture price
+    # series produces a market_return that is not the first day's inert 0.0.
+    assert second_pnl["market_return"] != 0.0
 
 
 def test_daily_is_idempotent_on_identical_inputs(tmp_path: Path) -> None:

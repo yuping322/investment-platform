@@ -8,6 +8,6 @@ __pycache__/
 dist/
 build/
 var/
-artifacts/
+/artifacts/
 data/real_cache/
 *.egg-info/
